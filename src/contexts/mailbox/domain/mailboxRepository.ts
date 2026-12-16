@@ -2,9 +2,9 @@ import type { ClientSession } from "mongodb";
 import type { Mail } from "./mail.js";
 
 /**
- * Mailbox 영속성 포트. ClaimMail은 본질적으로 mailbox와 players 두 컬렉션에 걸친 트랜잭션이라,
- * 이 포트의 구현체(`MongoMailboxRepository`)가 players 컬렉션 접근까지 함께 책임진다 —
- * CLAUDE.md의 "mailbox 컬렉션" 절이 이미 정한 경계다.
+ * Mailbox 영속성 포트. ClaimMail은 본질적으로 player_mailbox와 player 두 컬렉션에 걸친 트랜잭션이라,
+ * 이 포트의 구현체(`MongoMailboxRepository`)가 player 컬렉션 접근까지 함께 책임진다 —
+ * CLAUDE.md의 "player_mailbox 컬렉션" 절이 이미 정한 경계다.
  * @author trisakion
  * @modified trisakion 생성 이후 수정 이력 있음(상세 날짜/내용은 소급 정리 대상 밖 — git log 참고)
  */

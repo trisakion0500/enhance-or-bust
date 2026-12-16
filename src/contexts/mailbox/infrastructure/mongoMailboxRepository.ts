@@ -11,7 +11,7 @@ import { Mail } from "../domain/mail.js";
 import type { MailAttachments } from "../domain/mail.js";
 import type { MailboxRepository } from "../domain/mailboxRepository.js";
 
-/** `Mail`의 MongoDB 저장 형태(`mailbox` 컬렉션 문서 스키마). */
+/** `Mail`의 MongoDB 저장 형태(`player_mailbox` 컬렉션 문서 스키마). */
 interface MailDocument {
   _id: string;
   playerId: string;
@@ -26,10 +26,10 @@ interface MailDocument {
 }
 
 /**
- * `Mail`을 `mailbox` 컬렉션에 매핑하는 MongoDB 구현체. ClaimMail은 mailbox + players 두
+ * `Mail`을 `player_mailbox` 컬렉션에 매핑하는 MongoDB 구현체. ClaimMail은 player_mailbox + player 두
  * 컬렉션에 걸친 진짜 멀티도큐먼트 트랜잭션이 필요해(players는 낙관적 락 단일 문서 전략이지만,
- * 이 경우엔 별도 컬렉션과 원자적으로 묶여야 하므로 예외) 이 리포지토리가 players 컬렉션
- * 핸들도 함께 갖는다 — CLAUDE.md의 mailbox 컬렉션 절이 이미 정한 경계.
+ * 이 경우엔 별도 컬렉션과 원자적으로 묶여야 하므로 예외) 이 리포지토리가 player 컬렉션
+ * 핸들도 함께 갖는다 — CLAUDE.md의 player_mailbox 컬렉션 절이 이미 정한 경계.
  * @author trisakion
  * @modified trisakion 생성 이후 수정 이력 있음(상세 날짜/내용은 소급 정리 대상 밖 — git log 참고)
  */

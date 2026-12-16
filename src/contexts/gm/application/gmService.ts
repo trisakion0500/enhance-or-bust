@@ -208,10 +208,10 @@ export async function grantMailToPlayer(
 }
 
 /**
- * gm_platform이 조회하는 시드데이터(마스터데이터) 9종 — 컬렉션을 그대로 덤프한다.
+ * gm_platform이 조회하는 시드데이터(마스터데이터) 13종 — 컬렉션을 그대로 덤프한다.
  * 이제 전부 저장 API가 있다(아래 {@link saveCardTemplatesForGm}/{@link saveGradeConfigsForGm}/
  * {@link saveEnhancementRulesForGm}/{@link saveSynthesisRulesForGm}/{@link saveStageConfigsForGm}/
- * {@link saveStageCardDropsForGm} 및 출석부 저장 함수 3종).
+ * {@link saveStageCardDropsForGm} 및 출석부 저장 함수 3종, 랜덤박스 저장 함수 4종).
  * @returns 전체 카드 원형 목록
  * @author trisakion
  * @modified 2026-09-17 trisakion 출석부 정의/보상/캐치업가격 GM 조회 3종 추가로 "6종"→"9종" 문구 갱신

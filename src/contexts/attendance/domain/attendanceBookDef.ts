@@ -11,7 +11,7 @@ export type AttendanceBookType = "GENERAL" | "EVENT";
 export type AttendanceTargetAudience = "ALL_USERS" | "NEW_USER" | "RETURNING_USER";
 
 /**
- * 출석부 정의(시드/gm_platform 관리 데이터, `attendance_book_defs` 컬렉션). 내부 PK(`_id`)와
+ * 출석부 정의(시드/gm_platform 관리 데이터, `master_attendance_defs` 컬렉션). 내부 PK(`_id`)와
  * 비즈니스 키(`defId`)를 분리한다 — `defId`는 gm_platform 운영 중 수정될 수 있어(아직 시작 전인
  * def에 한해) PK로 쓰면 안 된다(23_GAME_DESIGN_ATTENDANCE.md "비즈니스 키 vs 내부 PK" 절).
  * @author trisakion
@@ -41,7 +41,7 @@ export interface AttendanceBookDef {
   enrollableEnd: Date;
   /** 발급 후 진행 일수 */
   durationDays: number;
-  /** 캐치업 최대 구매 가능 횟수 — `attendance_catchup_prices`의 defId별 행 개수와 일치해야 함 */
+  /** 캐치업 최대 구매 가능 횟수 — `master_attendance_catchup_prices`의 defId별 행 개수와 일치해야 함 */
   catchupMaxCount: number;
   createdAt: Date;
   updatedAt: Date;

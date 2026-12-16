@@ -3,7 +3,7 @@ import type { AttendanceRewardItemType } from "./attendanceReward.js";
 
 /**
  * 발급 시점 def/보상/캐치업가격을 그대로 복사한 스냅샷 — 이후 def 원본이 바뀌어도 이미 발급된
- * 인스턴스는 영향받지 않는다("핵심 원칙 — 시드 스냅샷" 절, `coupon_redemptions`와 동일 원칙).
+ * 인스턴스는 영향받지 않는다("핵심 원칙 — 시드 스냅샷" 절, `player_coupon`과 동일 원칙).
  * @author trisakion
  */
 export interface AttendanceInstanceSnapshot {
@@ -21,7 +21,7 @@ export interface AttendanceInstanceSnapshot {
 export type AttendanceInstanceStatus = "ACTIVE" | "COMPLETED";
 
 /**
- * 플레이어별 출석부 발급 인스턴스(`attendance_instances` 컬렉션). GENERAL 1개 + EVENT N개를
+ * 플레이어별 출석부 발급 인스턴스(`player_attendance` 컬렉션). GENERAL 1개 + EVENT N개를
  * 동시에 보유할 수 있어 Player 애그리게잇에 embedding하지 않고 Mailbox와 동일하게 별도
  * 컬렉션으로 둔다. `(playerId, defId)`당 문서가 정확히 1개만 존재하며(완전 unique 인덱스),
  * 로테이션마다 새 문서를 발급하지 않고 이 문서를 in-place로 리셋해 재사용한다 — 컬렉션이

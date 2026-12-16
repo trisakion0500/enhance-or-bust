@@ -21,7 +21,7 @@ import { createSynthesisRoutes } from "./contexts/synthesis/routes/synthesisRout
  * 미들웨어/라우트 등록만 책임진다 — 이 분리 덕분에 실제 포트를 열거나 인프라에 붙지 않고도 라우트 단위 테스트가 가능하다.
  * @param playerRepository Player 영속성 포트(DI) — 인증 라우터가 로그인/신규가입 시 사용
  * @param mailboxRepository Mailbox 영속성 포트(DI)
- * @param db 메인 앱 DB 핸들(쿠폰 라우터가 `coupon_redemptions` 상태 기록에 직접 사용)
+ * @param db 메인 앱 DB 핸들(쿠폰 라우터가 `player_coupon` 상태 기록에 직접 사용)
  * @returns 설정이 끝난 Express `app` 인스턴스
  * @author trisakion
  * @modified 2026-09-17 trisakion 출석보상 연동 — createPlayerRoutes 호출부에 mailboxRepository/db 전달, createAttendanceRoutes 라우터 등록 추가

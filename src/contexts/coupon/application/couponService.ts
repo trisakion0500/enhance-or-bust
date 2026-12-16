@@ -95,7 +95,7 @@ function toMailAttachments(rewardData: unknown): MailAttachments {
  * @param code 쿠폰 코드
  * @param mailboxRepository Mailbox 영속성 포트
  * @param couponClient coupon_platform S2S 클라이언트
- * @param db 메인 앱 DB 핸들(`coupon_redemptions` 상태 기록용)
+ * @param db 메인 앱 DB 핸들(`player_coupon` 상태 기록용)
  * @returns 지급된(우편으로 발송된) 첨부물
  * @throws {BusinessException} coupon_platform이 반환한 result 코드에 따라 COUPON.NOT_FOUND/
  *   ALREADY_USED/UNAVAILABLE/LIMIT_EXCEEDED, 그 외(인증/네트워크 오류 등)는 COUPON.INTERNAL_ERROR
@@ -135,7 +135,7 @@ export async function redeemCoupon(
 }
 
 /**
- * `redeemCoupon()`의 즉시 재시도(`confirmWithRetry`)까지 실패해 `coupon_redemptions`에
+ * `redeemCoupon()`의 즉시 재시도(`confirmWithRetry`)까지 실패해 `player_coupon`에
  * `confirmedAt: null`로 남은 건을 재처리한다(크론 배치, `index.ts`에서 주기 실행) — 즉시
  * 재시도는 수 초 내 순단만 커버하므로, 그보다 긴 장애(coupon_platform 재기동 등)는 이 배치가
  * 담당한다.
@@ -148,7 +148,7 @@ export async function redeemCoupon(
  * ClaimMail의 `$inc` 원자 증가와 같은 이유로 — 인스턴스 간 중복 실행 방지 락을 두지 않는다.
  * 여러 서버 인스턴스가 동시에 같은 크론 주기에 이 배치를 돌려도 결과가 달라지지 않는다.
  *
- * "증분 재시도": 매 실행마다 이 시점에 `coupon_redemptions`에 실제로 남아있는 미확인 잔량만
+ * "증분 재시도": 매 실행마다 이 시점에 `player_coupon`에 실제로 남아있는 미확인 잔량만
  * 조회해 처리한다 — 이전 실행에서 confirm까지 끝난 건은 조회 조건(`confirmedAt: null`)에서
  * 자연히 빠지므로, 별도 커서/오프셋을 우리가 따로 들고 있을 필요가 없다.
  * @param couponClient coupon_platform S2S 클라이언트

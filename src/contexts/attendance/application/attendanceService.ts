@@ -365,7 +365,7 @@ export async function getAttendanceStatus(playerId: string, db: Db, playerReposi
 }
 
 /**
- * 놓친 날짜를 골드로 구매한다 — players(골드 차감)+mailbox(보상 지급)+attendance_instances(출석
+ * 놓친 날짜를 골드로 구매한다 — player(골드 차감)+player_mailbox(보상 지급)+player_attendance(출석
  * 처리+구매횟수 증가) 3개 컬렉션을 세션 트랜잭션으로 묶는다(ClaimMail과 동일 근거,
  * 23_GAME_DESIGN_ATTENDANCE.md "구매 처리 흐름" 절). 자동지급과 동일한 sourceId
  * (`{playerId}_{defId}_{day}`)를 써서 Mailbox 유니크 인덱스 하나로 이중 지급을 막는다 —
@@ -418,7 +418,7 @@ export async function purchaseCatchup(
       const price = priceRow.price;
 
       // TOCTOU 방지: 조건부 $gte 차감 — 트랜잭션 자체가 write-conflict 직렬화를 해주므로
-      // ClaimMail의 players 쓰기와 동일하게 낙관적 락(version 비교) 대신 조건부 갱신만으로 충분하다.
+      // ClaimMail의 player 쓰기와 동일하게 낙관적 락(version 비교) 대신 조건부 갱신만으로 충분하다.
       const deducted = await db
         .collection<PlayerDocument>(COLLECTIONS.PLAYERS)
         .updateOne({ _id: playerId, "economy.gold": { $gte: price } }, { $inc: { "economy.gold": -price, version: 1 } }, { session });

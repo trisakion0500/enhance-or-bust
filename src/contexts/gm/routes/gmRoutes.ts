@@ -744,7 +744,7 @@ export function createGmRoutes(playerRepository: PlayerRepository, db: Db, mailb
     res.json({ result: 0, message: "OK", data: await saveAttendanceCatchupPricesForGm(db, defId, purchaseIndex, price) });
   }));
 
-  // 유저고유번호(playerId)별 감사 로그 조회 5종 — playerId 필수, fromDate/toDate 선택.
+  // 유저고유번호(playerId)별 감사 로그 조회 6종 — playerId 필수, fromDate/toDate 선택.
   router.post("/gm/get-auth-logs", gmApiKeyAuth, asyncHandler(async (req, res) => {
     const { playerId, fromDate, toDate } = parseGmLogQuery(req.body);
     res.json({ result: 0, message: "OK", data: await getAuthLogsForGm(playerId, playerRepository, fromDate, toDate) });

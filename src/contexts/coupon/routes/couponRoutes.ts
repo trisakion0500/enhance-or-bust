@@ -24,7 +24,7 @@ function parseRedeemBody(body: unknown): { code: string } {
  * 쿠폰 라우터 — coupon_platform(별도 포트폴리오 프로젝트) 연동. 세션 인증이 필요한 라우터라
  * 강화/합성 라우터와 동일하게 전체에 `requireAuth`를 붙인다.
  * @param mailboxRepository Mailbox 영속성 포트(DI) — 쿠폰 보상은 우편 경유로 지급된다
- * @param db 메인 앱 DB 핸들(`coupon_redemptions` 상태 기록용)
+ * @param db 메인 앱 DB 핸들(`player_coupon` 상태 기록용)
  * @returns 등록된 Express Router
  * @author trisakion
  */

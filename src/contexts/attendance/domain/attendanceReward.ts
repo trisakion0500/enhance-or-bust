@@ -4,7 +4,7 @@
 export type AttendanceRewardItemType = "gold" | "enhancementStone" | "diamond" | "card";
 
 /**
- * 출석부 날짜별 보상 행(`attendance_rewards` 컬렉션) — `(defId, day)`당 아이템 종류 수만큼
+ * 출석부 날짜별 보상 행(`master_attendance_rewards` 컬렉션) — `(defId, day)`당 아이템 종류 수만큼
  * 행이 여러 개일 수 있는 flat row 구조. gm_platform이 "day별 아이템 배열" 같은 1:n 중첩
  * 구조를 다루지 못해(기획자가 JSON을 직접 편집해야 함) 이렇게 분리한다
  * (23_GAME_DESIGN_ATTENDANCE.md "날짜별 보상 구성" 절).

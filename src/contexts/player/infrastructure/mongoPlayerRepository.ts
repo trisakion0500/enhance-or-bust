@@ -11,7 +11,7 @@ import type { PlayerRepository } from "../domain/playerRepository.js";
 /**
  * `Card` 엔티티의 MongoDB 저장 형태 — 필드는 같지만 메서드 없는 순수 데이터 셰이프.
  * `export`한 이유: Mailbox 컨텍스트의 ClaimMail 트랜잭션(`MongoMailboxRepository`)이
- * players 컬렉션에 카드를 직접 `$push`할 때 이 형태를 그대로 재사용한다.
+ * player 컬렉션에 카드를 직접 `$push`할 때 이 형태를 그대로 재사용한다.
  * @author trisakion
  * @modified trisakion 생성 이후 수정 이력 있음(상세 날짜/내용은 소급 정리 대상 밖 — git log 참고)
  */
@@ -29,7 +29,7 @@ export interface CardDocument {
 }
 
 /**
- * `Player` 애그리게잇의 MongoDB 저장 형태(`players` 컬렉션 문서 스키마). `export`한 이유는
+ * `Player` 애그리게잇의 MongoDB 저장 형태(`player` 컬렉션 문서 스키마). `export`한 이유는
  * {@link CardDocument}와 동일 — Mailbox의 ClaimMail 트랜잭션이 재사용한다.
  * @author trisakion
  * @modified trisakion 생성 이후 수정 이력 있음(상세 날짜/내용은 소급 정리 대상 밖 — git log 참고)
@@ -63,7 +63,7 @@ export interface PlayerDocument {
 }
 
 /**
- * `Player` 애그리게잇을 `players` 컬렉션 단일 문서에 매핑하는 MongoDB 구현체.
+ * `Player` 애그리게잇을 `player` 컬렉션 단일 문서에 매핑하는 MongoDB 구현체.
  * CLAUDE.md의 MongoDB 모델링 전략(낙관적 락, 트랜잭션 없음)을 그대로 따른다 — 조건부
  * 업데이트(쿼리에 `version` 포함)로 원자성을 확보하고, 실패하면 호출부가 재조회 후 재시도한다.
  * @author trisakion

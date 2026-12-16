@@ -7,7 +7,7 @@ import { config } from "../../../config/env.js";
  * `docs/21_TEST_GAME_SERVER.md` 9장)를 가져와 이 프로젝트의 JSDoc 스타일에 맞게 정리한 것이다 —
  * reserve/confirm 서명·호출 로직은 원본과 동일하다. 원본에 있는 `getUnconfirmed()`(미확인 소모
  * 건 조회)는 이 프로젝트에서는 쓰지 않아 뺐다 — coupon_platform 재처리 배치는 그 API 대신 이
- * 레포 자체 `coupon_redemptions` 컬렉션(`couponRedemptionStore.ts`)을 소스 오브 트루스로 쓴다
+ * 레포 자체 `player_coupon` 컬렉션(`couponRedemptionStore.ts`)을 소스 오브 트루스로 쓴다
  * (그 이유는 `couponService.ts`의 `redeemCoupon()` JSDoc 참고). **coupon_platform 리포 자체는
  * 절대 건드리지 않는다**(gm_platform 연동과 동일한 원칙, CLAUDE.md 참고) — 이 파일은 그쪽
  * 소스를 복사해온 것일 뿐, 이후 그 리포 소스를 수정하는 방식으로 동기화하지 않는다.
