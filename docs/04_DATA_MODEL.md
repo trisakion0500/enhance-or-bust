@@ -18,6 +18,7 @@ graph TB
         attendance["player_attendance"]
         masterData["master_card_templates\nmaster_grade_configs\nmaster_enhancement_rules\nmaster_synthesis_rules\nmaster_stage_configs\nmaster_stage_card_drops"]
         masterAttendance["master_attendance_defs\nmaster_attendance_rewards\nmaster_attendance_catchup_prices"]
+        masterRandomBox["master_random_box_grade_rate_def\nmaster_random_box_grade_rate\nmaster_random_box_custom_def\nmaster_random_box_custom_pool"]
         masterMeta["master_data_meta"]
         systemState["system_change_stream_state\nsystem_batch_runs"]
     end
@@ -29,6 +30,7 @@ graph TB
         logMail["log_mailbox"]
         logCoupon["log_coupon"]
         logAttendance["log_attendance"]
+        logRandomBox["log_random_box"]
         stats["stats_daily_active_players"]
         attempts["attempts_battle_stage"]
     end
@@ -40,6 +42,7 @@ graph TB
     attendance -. "sendMail(sourceType=attendance/attendance_event)" .- mailbox
     masterData -. "버전 비교" .- masterMeta
     masterAttendance -. "버전 비교" .- masterMeta
+    masterRandomBox -. "버전 비교" .- masterMeta
 ```
 
 메인 트랜잭션(player/player_mailbox)은 로그 DB 쓰기 실패와 절대 묶이지 않는다 — 로그 기록은
@@ -50,10 +53,11 @@ try/catch로 감싸 실패를 삼키고 log4js에만 남긴다.
 ```
 player/{playerId}
 ├─ platformType, platformUserId   (복합 unique 인덱스)
-├─ name, picture
+├─ name, email, picture
 ├─ version                         (낙관적 락 카운터)
 ├─ economy: { gold, enhancementStone, diamond }
 ├─ clearedStage
+├─ createdAt, lastLoginAt          (출석부 발동 타입 판정용)
 └─ inventory: [
      { cardId, templateId, level, exp, enhancementLevel }, ...
    ]
@@ -70,7 +74,7 @@ player/{playerId}
 ```
 player_mailbox/{mailId}
 ├─ playerId
-├─ title, attachments: { gold?, enhancementStone?, diamond?, cardTemplateIds? }
+├─ title, attachments: { gold?, enhancementStone?, diamond?, cardTemplateIds?, randomBoxes? }
 ├─ sourceType, sourceId            (복합 unique 인덱스 — 멱등 발송)
 ├─ createdAt, expiresAt, claimedAt, deletedAt
 ```
@@ -123,13 +127,13 @@ player_attendance/{instanceId}
 
 `master_card_templates`/`master_grade_configs`/`master_enhancement_rules`/
 `master_synthesis_rules`/`master_stage_configs`/`master_stage_card_drops`/
-`master_attendance_defs`/`master_attendance_rewards`/`master_attendance_catchup_prices` —
+`master_attendance_defs`/`master_attendance_rewards`/`master_attendance_catchup_prices`/
+`master_random_box_grade_rate_def`/`master_random_box_grade_rate`/
+`master_random_box_custom_def`/`master_random_box_custom_pool` —
 컨텐츠별 별도 컬렉션. 각 문서는 독립적인 `version` 필드를 갖고, DB 버전은 `master_data_meta`
 (`{content, version}` 1문서씩)에서 관리한다. 서버는 전체를 메모리 싱글톤 캐시로
-로드하고, Change Stream(주 채널) + 주기적 폴링(fallback)으로 리로드한다. 출석 정의 3종은
-`npm run seed`(`seedMasterData.ts`) 외에 gm_platform 저장 API 3단계(`save-attendance-def` →
-`-rewards` → `-catchup-prices`)로도 쓰인다 — 나머지 6종은 시드로만 적재되고 gm_platform은
-조회만 한다(`17_GM_API.md`).
+로드하고, Change Stream(주 채널) + 주기적 폴링(fallback)으로 리로드한다. 13종 모두
+`npm run seed`(`seedMasterData.ts`) 외에 gm_platform 저장 API로도 쓰인다(`17_GM_API.md`).
 
 ## 시스템 상태 (`system_` 프리픽스, 콘텐츠도 플레이어 데이터도 아님)
 
@@ -140,7 +144,7 @@ player_attendance/{instanceId}
 ## 로그 DB (`enhance_or_bust_log`)
 
 - **감사 로그**(상태 변경 액션 추적): `log_auth`/`log_enhancement`/`log_synthesis`/
-  `log_battle_stage`/`log_mailbox`/`log_coupon`/`log_attendance` — 공통 스키마
+  `log_battle_stage`/`log_mailbox`/`log_coupon`/`log_attendance`/`log_random_box` — 공통 스키마
   `{actorId, action, changes, occurredAt}`. 상세 정책은 `08_AUDIT_LOG_POLICY.md`.
 - **DAU**: `stats_daily_active_players` — `(playerId, date)` unique, 감사 로그와 무관한
   별도 집계.

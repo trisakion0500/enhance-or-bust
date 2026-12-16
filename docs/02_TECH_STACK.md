@@ -40,7 +40,7 @@
 
 - 설계 방식: DDD (Domain-Driven Design)
 
-## 바운디드 컨텍스트 (7개)
+## 바운디드 컨텍스트 (8개)
 
 1. Inventory — 카드 보유 현황
 2. Enhancement — 강화
@@ -49,6 +49,7 @@
 5. Economy — 재화
 6. Mailbox — 우편
 7. Battle-Stage — 전투 판정 및 스테이지 진행
+8. RandomBox — 랜덤박스(가챠) 뽑기
 
 이 중 Inventory/Progression/Economy/Battle-Stage 4개는 `Player` 애그리게잇 하나로 묶여
 단일 문서·낙관적 락으로 원자적으로 갱신된다(`docs/04_DATA_MODEL.md` 참고).
@@ -79,6 +80,10 @@
 | `INVENTORY_SLOT_CAP` | `200` | 인벤토리 슬롯 상한 |
 | `SQUAD_MAX_SIZE` | `5` | 전투 출전 스쿼드 최대 장수 |
 | `GM_PLATFORM_API_KEY` | — | gm_platform이 보내는 `X-API-Key`와 대조할 값 |
+| `COUPON_PLATFORM_BASE_URL` | `http://localhost:3001` | coupon_platform 서버 주소(S2S 호출 대상) |
+| `COUPON_PLATFORM_API_KEY` / `COUPON_PLATFORM_API_SECRET` | — | coupon_platform에 등록한 이 프로젝트의 자격증명(HMAC 서명용) |
+| `COUPON_RECONCILE_CRON` | `0 4 * * *` | 쿠폰 confirm 실패분 재처리 배치 스케줄(매일 새벽 4시) |
+| `COUPON_CONFIRM_RETRY_DELAYS_MS` | `1000,3000` | 쿠폰 confirm 즉시 재시도 간격(ms, 콤마 구분) |
 
 ## 실행 스크립트 (`package.json`)
 

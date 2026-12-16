@@ -2,7 +2,7 @@
 
 이전에 직접 개발한 별도 포트폴리오 프로젝트(GM 운영툴)인
 [`gm_platform`](https://github.com/trisakion0500/gm_platform)과의 연동 — GM 운영자가 gm_platform 화면에서
-이 서버(enhanceOrBust)의 플레이어 데이터를 조회할 수 있게 하는 전용 컨텍스트
+이 서버(enhanceOrBust)의 데이터를 조회·저장하고 보상을 지급할 수 있게 하는 전용 컨텍스트
 (`src/contexts/gm/`)다.
 
 ## 작업 범위 원칙
@@ -112,7 +112,7 @@ gm_platform의 apiExecution은 등록된 API를 항상 `POST {api_base_url}{endp
 컬렉션마다 행 모양이 완전히 달라(카드 원형 vs 스테이지 설정 등) gm_platform의 그리드
 컬럼 스키마(`api_response`)가 API 하나당 하나로 고정되는 구조와 맞지 않아, 파라미터
 하나로 여러 모양을 분기하는 API 하나 대신 컬렉션당 엔드포인트를 따로 둔다 — 시드데이터
-6종과 감사 로그 5종 모두 이 원칙을 동일하게 따른다.
+13종과 감사 로그 6종 모두 이 원칙을 동일하게 따른다.
 
 ## `changes` 필드 평탄화
 

@@ -106,9 +106,8 @@ GENERAL/EVENT(`type`, 로테이션 여부)와 직교하는 별도 축이다 — 
 - 활성 def가 대상 조건에 안 맞으면 그 유저에게는 발급되지 않는다(예: 현재 활성
   GENERAL def가 `NEW_USER` 전용이면, 기존 유저는 그 사이클엔 GENERAL 출석부를 아예
   못 받는다 — 자연스러운 귀결이며 별도 폴백은 없다).
-- **구현 선행 필요**: 이 기능은 `Player` 애그리게잇에 아직 없는 필드 2개를 전제로
-  한다 — `createdAt`(가입일시), `lastLoginAt`(마지막 로그인일시). 로그인 시각은
-  현재 `log_auth` 감사로그에만 남고 게임 로직이 조회 가능한 필드가 아니다.
+- 이 판정을 위해 `Player` 애그리게잇에 `createdAt`(가입일시), `lastLoginAt`(마지막
+  로그인일시) 필드를 둔다.
   `lastLoginAt` 갱신은 `authService.ts`의 `loginOrRegister()`가 아니라
   `GET /player/me`(`playerService.ts`의 `getPlayerSummary()`) 쪽에서 한다 —
   `processLoginAttendance()`가 RETURNING_USER 판정에 "갱신되기 전" 값을 필요로 하는데,
@@ -304,8 +303,7 @@ GENERAL/EVENT 모두 `(playerId, defId)`당 인스턴스 문서를 **1개만 유
 ## 감사 로그
 
 `log_attendance` 컬렉션에 `attend`/`catchup_purchase`/`issue`/`reset` 4개 액션을
-남긴다(CLAUDE.md "감사 로그 / DAU 정책" 표 참고, `08_AUDIT_LOG_POLICY.md`는 아직
-갱신 전). `issue`는 최초 발급 1회만, `reset`은 그 이후 로테이션(in-place 리셋)마다
+남긴다(CLAUDE.md "감사 로그 / DAU 정책" 표, `08_AUDIT_LOG_POLICY.md` 참고). `issue`는 최초 발급 1회만, `reset`은 그 이후 로테이션(in-place 리셋)마다
 남으며 리셋 직전 옛 사이클의 최종 상태를 담는다(위 "유저 데이터 누적 방식" 절).
 
 ## 프론트엔드 요구사항

@@ -37,6 +37,10 @@
     { "type": "gradeUpgrade", "sourceGrade": "SR", "resultGrade": "SSR", "materialCount": 3, "successRate": 0.8 },
     { "type": "enhanceMaterial", "materialCount": 2, "goldCost": 500 }
   ],
+  "randomBoxes": {
+    "gradeRateDefs": [{ "boxId": "basic_grade_rate", "name": "상자 이름", "diamondCost": 100, "isActive": true }],
+    "customDefs": []
+  },
   "attendanceNotice": {
     "granted": [{ "defId": "general_launch", "type": "GENERAL", "day": 1 }],
     "generalStarted": true
@@ -44,6 +48,8 @@
 }
 ```
 
+- `randomBoxes`: 지금 뽑을 수 있는(활성) 랜덤박스 정의 — 등급비율/커스텀 두 종류
+  (`26_RANDOM_BOX_API.md`).
 - `attendanceNotice.granted`: 이번 호출에서 새로 지급(우편 발송)된 출석 보상 목록(GENERAL 최대
   1건 + EVENT N건). 없으면 빈 배열.
 - `attendanceNotice.generalStarted`: 이번 호출에서 GENERAL 출석부가 신규 발급(최초/로테이션)됐는지.

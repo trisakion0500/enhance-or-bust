@@ -13,7 +13,7 @@
 
 - **핵심 기술**: Node.js 22 + Express + TypeScript · MongoDB(낙관적 락 + 멀티도큐먼트
   트랜잭션 + Change Streams) · Redis(세션/분산 락) · 바닐라 JavaScript
-- **정량 현황**: 7개 바운디드 컨텍스트, API 엔드포인트 29개, e2e 테스트 7개 도메인
+- **정량 현황**: 8개 바운디드 컨텍스트, API 엔드포인트 56개(GM 연동 35개 포함), e2e 테스트 8개 도메인
 - **기술적 강조점**: Redis 짧은 TTL 락으로 낙관적 락 재시도 폭주 방지 · `(sourceType,
   sourceId)` 유니크 인덱스 기반 우편 멱등 발송 · 마스터 데이터 Change Stream + 폴링
   이중 안전망 · 스케일아웃 대비 로그 파일 인스턴스 suffix
@@ -114,8 +114,9 @@ MongoDB의 낙관적 락/트랜잭션/Change Streams를 실전처럼 써볼 핑�
 
 ## 바운디드 컨텍스트
 
-7개로 분리한다 — Inventory(카드 보유) / Enhancement(강화) / Synthesis(합성) /
-Progression(레벨업) / Economy(재화) / Mailbox(우편) / Battle-Stage(전투 판정). 이 중
+8개로 분리한다 — Inventory(카드 보유) / Enhancement(강화) / Synthesis(합성) /
+Progression(레벨업) / Economy(재화) / Mailbox(우편) / Battle-Stage(전투 판정) /
+RandomBox(랜덤박스 뽑기). 이 중
 Inventory/Progression/Economy/Battle-Stage 4개는 `Player` 애그리게잇 하나로 묶여 있다
 (위 "핵심 아이디어" 참고). 상세는 [`docs/04_DATA_MODEL.md`](docs/04_DATA_MODEL.md).
 
@@ -129,11 +130,11 @@ graph LR
 
     subgraph enhanceOrBust["enhanceOrBust (Express)"]
         auth["requireAuth\n(세션 인증)"]
-        routes["라우트\n(7개 바운디드 컨텍스트 + gm/coupon)"]
+        routes["라우트\n(8개 바운디드 컨텍스트 + auth/attendance/gm/coupon)"]
         services["애플리케이션 서비스"]
     end
 
-    mongo[("MongoDB\nenhance_or_bust\n(player/player_mailbox/player_coupon/master_*)")]
+    mongo[("MongoDB\nenhance_or_bust\n(player/player_mailbox/player_coupon/player_attendance/master_*/system_*)")]
     mongoLog[("MongoDB\nenhance_or_bust_log\n(log_*/stats_*/attempts_*)")]
     redis[("Redis\n세션 · 분산 락 · 가입 보류")]
 
@@ -163,7 +164,7 @@ graph LR
 | DB | MongoDB(낙관적 락, 멀티도큐먼트 트랜잭션, Change Streams) |
 | 캐시 | Redis(세션, 분산 락, 가입 보류 상태) |
 | 프론트엔드 | 바닐라 JavaScript(빌드 스텝 없음) |
-| 아키텍처 | DDD, 7개 바운디드 컨텍스트 |
+| 아키텍처 | DDD, 8개 바운디드 컨텍스트 |
 | 테스트 | Node 내장 테스트 러너(`node:test`)로 e2e만 |
 
 세부 버전과 환경변수는 [`docs/02_TECH_STACK.md`](docs/02_TECH_STACK.md) 참고.
@@ -178,13 +179,17 @@ graph LR
   재도전(보상 축소)
 - **우편(Mailbox)** — 멱등 발송, 트랜잭션 기반 수령, 인벤토리 슬롯 상한 검증,
   만료 우편 정리 배치
+- **랜덤박스(가챠)** — 다이아로 직접 뽑기, 등급비율/커스텀 상자 2종
+- **출석보상** — 일반/이벤트 출석부, 로그인 시 자동 지급, 놓친 날짜 골드 구매(캐치업)
 - **소셜 로그인** — 구글(GIS `id_token`/`authorization_code` 둘 다 지원) + 페이스북,
   가입 보류(닉네임 입력) 흐름
 - **감사 로그/DAU/전투 통계** — 상태 변경 액션 전체 추적 + 일일 활성 사용자 + 스테이지
   승률 통계
 - **[gm_platform](https://github.com/trisakion0500/gm_platform)(이전에 직접 개발한
-  운영툴 프로젝트) 연동** — 운영자가 플레이어/마스터데이터/감사로그를 조회할 수 있는
-  S2S API(X-API-Key 인증)
+  운영툴 프로젝트) 연동** — 운영자가 플레이어/감사로그를 조회하고, 마스터데이터를
+  조회·저장하고, 재화/카드를 우편으로 지급할 수 있는 S2S API(X-API-Key 인증)
+- **[coupon_platform](https://github.com/trisakion0500/coupon_platform)(별도 쿠폰 발급
+  프로젝트) 연동** — 쿠폰 코드 사용, 우편 지급(API Key + HMAC 서명)
 
 ---
 
@@ -217,6 +222,7 @@ graph LR
 | [23_GAME_DESIGN_ATTENDANCE.md](docs/23_GAME_DESIGN_ATTENDANCE.md) | 출석보상(GENERAL/EVENT) 상세 정책/설계 |
 | [24_TROUBLESHOOTING.md](docs/24_TROUBLESHOOTING.md) | 실전 장애 사례와 원인/해결 기록 |
 | [25_ATTENDANCE_API.md](docs/25_ATTENDANCE_API.md) | 출석 조회/캐치업 구매 API |
+| [26_RANDOM_BOX_API.md](docs/26_RANDOM_BOX_API.md) | 랜덤박스 직접 뽑기 API |
 
 ---
 
@@ -226,7 +232,8 @@ graph LR
 enhanceOrBust/
 ├── src/
 │   ├── contexts/        # 바운디드 컨텍스트별(application/domain/infrastructure/routes)
-│   │   ├── auth/ battleStage/ enhancement/ synthesis/ mailbox/ player/ gm/ coupon/
+│   │   ├── auth/ player/ enhancement/ synthesis/ battleStage/ mailbox/
+│   │   └── randomBox/ attendance/ gm/ coupon/
 │   ├── shared-kernel/   # 공용 헬퍼(에러맵, 낙관적 락 재시도, Redis 락, 감사 로그, 마스터데이터 캐시 등)
 │   ├── infra/           # Mongo/Redis/log4js 연결
 │   ├── config/          # 환경변수 로딩
@@ -290,10 +297,13 @@ MongoDB는 반드시 **replica set**으로 띄워야 한다(Change Streams/우�
 - [x] 인벤토리 슬롯 상한(우편 수령 시점 검증)
 - [x] 프론트엔드 핵심 루프(인벤토리/강화/합성/전투/우편, SPA-lite)
 - [x] 감사 로그/DAU/전투 스테이지 승률 통계
-- [x] gm_platform 연동(X-API-Key 인증) — 플레이어/마스터데이터/감사로그 조회
+- [x] gm_platform 연동(X-API-Key 인증) — 플레이어/감사로그 조회, 마스터데이터 13종
+      조회·저장, 재화/카드 우편 지급
 - [x] 클러스터(다중 인스턴스) 구동 대비 로그 파일 인스턴스 suffix
 - [x] coupon_platform 연동(API Key+HMAC 서명, 발신 방향) — 쿠폰 사용(reserve/confirm),
       크래시 복구용 상태 추적(`player_coupon`), 매일 새벽 4시 재처리 배치
+- [x] 출석보상(일반/이벤트 출석부, 자동 지급, 캐치업 구매) API + e2e 테스트
+- [x] 랜덤박스(등급비율/커스텀 상자 직접 뽑기) API
 
 세부 구현 내역은 [`docs/09_AUTH_SECURITY.md`](docs/09_AUTH_SECURITY.md),
 [`docs/18_GM_PLATFORM_INTEGRATION.md`](docs/18_GM_PLATFORM_INTEGRATION.md),
@@ -307,11 +317,8 @@ MongoDB는 반드시 **replica set**으로 띄워야 한다(Change Streams/우�
   확률(80/20), 가챠 확률(N/R/SR/SSR), 몬스터 기본 스탯 모두 실측 전 임시값이다. 몬스터
   기본 스탯은 실사용 중 최약체 시작 카드가 스테이지 1~2에서 결정론적으로(확률 요소 없는
   전투라) 막히는 게 확인돼 한 차례 하향 조정했지만, 정식 밸런싱은 아직이다.
-- **마스터데이터 저장(쓰기) API는 출석부 3종에만 있다** — 카드/등급/강화/합성/스테이지
-  6종은 gm_platform 연동이 조회만 지원한다. 밸런스 데이터가 잘못 저장되면 게임 전체에
-  영향을 줄 수 있어, 컬렉션별 값 검증(확률 0~1, 음수 불가 등) 설계를 먼저 한 뒤 추가하기로
-  미뤘다. 출석부는 애초에 gm_platform이 운영 중 실시간으로 쓰도록 설계돼 검증 규칙이 처음부터
-  확정돼 있어 저장 API(정의/보상/캐치업 가격 3단계)를 먼저 구현했다(`docs/17_GM_API.md`).
+- **쿠폰/랜덤박스는 자동화 테스트가 없다** — 두 기능의 플레이어용 API는 e2e 테스트
+  파일이 아직 없고 수동으로만 확인했다.
 - **계정 연결 기능 없음** — 같은 사람이 구글/페이스북 각각으로 로그인하면 서로 다른
   Player로 생성된다. 여러 로그인 수단을 한 플레이어에 연결하는 기능은 다루지 않았다.
 - **환경별 설정 파일 분리 없음** — `log4js.${NODE_ENV}.json`처럼 환경별로 로깅 설정을

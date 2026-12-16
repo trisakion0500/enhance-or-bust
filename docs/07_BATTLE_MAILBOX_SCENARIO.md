@@ -26,14 +26,17 @@ sequenceDiagram
 
     C->>B: POST /battle-stage/:stageId/clear
     B->>O: 진입(Redis 락으로 감싸짐)
+    Note over B,O: sourceId(UUID)를 재시도 루프 밖에서 한 번만 생성
     loop 낙관적 락 재시도
         O->>O: 라운드제 전투 시뮬레이션(서버가 직접 판정)
         alt 승리
             O->>P: EXP + clearedStage 즉시 반영 (conditional update)
-            O->>M: sendMail(sourceId = "{playerId}:{stageId}:{clearedAt}") — 멱등
         else 패배
             O->>O: 상태 변경 없음 — 저장 스킵(shouldSave=false)
         end
+    end
+    opt 승리 저장 성공(onSaved)
+        O->>M: sendMail(sourceId) — 멱등
     end
     O->>A: 승패 무관 매 시도 기록(withOptimisticRetry 결과 이후, 별도 통계 컬렉션)
     O-->>C: 응답(won, rounds, rewardGold 등 — 재화/카드는 아직 지갑에 미반영)

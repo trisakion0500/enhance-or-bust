@@ -96,7 +96,7 @@ cp .env.example .env
 ```
 
 `.env`를 열어 `changeme`로 표시된 값(Mongo/Redis 계정, 구글/페이스북 OAuth 클라이언트,
-`GM_PLATFORM_API_KEY` 등)을 실제 값으로 채운다. 전체 변수 목록/기본값/설명은
+`GM_PLATFORM_API_KEY`, `COUPON_PLATFORM_API_KEY`/`_SECRET` 등)을 실제 값으로 채운다. 전체 변수 목록/기본값/설명은
 `02_TECH_STACK.md`의 "환경변수" 절 참고 — 여기서 중복하지 않는다.
 
 구글/페이스북 OAuth 클라이언트를 아직 안 만들었다면, 로그인 관련 라우트를 제외한
@@ -106,7 +106,7 @@ cp .env.example .env
 ## 4.2 마스터 데이터 시드 및 실행
 
 ```bash
-npm run seed   # 마스터 데이터(카드 원형/등급/강화·합성 규칙/스테이지/카드드랍) 최초 적재
+npm run seed   # 마스터 데이터(카드 원형/등급/강화·합성 규칙/스테이지/카드드랍/랜덤박스/출석부) 최초 적재
 npm run dev    # http://localhost:3999 (PORT로 변경 가능)
 ```
 

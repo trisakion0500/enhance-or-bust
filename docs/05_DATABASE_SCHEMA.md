@@ -12,9 +12,12 @@
 | `platformType` | string | `"google"` / `"facebook"` / `"test"`(e2e 전용) |
 | `platformUserId` | string | 프로바이더별 고유 ID |
 | `name`, `picture` | string | 가입 시점 소셜 프로필 스냅샷(이후 재동기화 안 함) |
+| `email` | string | 가입 시점 소셜 프로필 값(없으면 빈 문자열) |
 | `version` | number | 낙관적 락 카운터 |
 | `economy.gold` / `economy.enhancementStone` / `economy.diamond` | number | 재화 |
 | `clearedStage` | number | 최초 클리어한 최고 스테이지 |
+| `createdAt` | Date | 가입일시(불변) — 출석부 `NEW_USER` 판정용 |
+| `lastLoginAt` | Date | `GET /player/me`마다 갱신 — 출석부 `RETURNING_USER` 판정용 |
 | `inventory[].cardId` | string (UUID) | 카드 인스턴스 ID |
 | `inventory[].templateId` | string | 카드 원형 ID(`master_card_templates` 참조, 애플리케이션 레벨 참조 — FK 없음) |
 | `inventory[].level` / `inventory[].exp` | number | Progression |
@@ -30,14 +33,15 @@
 | `playerId` | string | — |
 | `title` | string | `mailContent.ts`의 `MAIL_CONTENTS` 레지스트리 기준 |
 | `attachments.gold` / `.enhancementStone` / `.diamond` | number? | 있는 것만 채워짐 |
-| `attachments.cardTemplateIds` | string[]? | 스테이지 클리어 카드 드랍 |
+| `attachments.cardTemplateIds` | string[]? | 지급할 카드 원형 ID 목록 |
+| `attachments.randomBoxes` | `{ boxType, boxId }[]`? | 랜덤박스 개봉 자격 — 수령 시점에 뽑기 판정. 현재 이 필드를 채워 발송하는 트리거는 없음 |
 | `sourceType` | string | 예: `"stage_clear"` |
-| `sourceId` | string | 예: `"{playerId}:{stageId}:{clearedAt}"` |
+| `sourceId` | string | 트리거별 멱등키 — 스테이지 클리어는 요청당 한 번 만든 UUID를 재시도 내내 재사용, 쿠폰은 `coupon_code_usage_id`, 출석은 `{playerId}_{defId}_{day}` |
 | `createdAt` / `expiresAt` | Date | 발송 7일 후 만료 |
 | `claimedAt` | Date? | null이면 미수령 |
 | `deletedAt` | Date? | null이면 미삭제(숨김 삭제 플래그) |
 
-**인덱스**: `(sourceType, sourceId)` unique(멱등 발송). `GET /mailbox` 조회는
+**인덱스**: `(sourceType, sourceId)` unique(멱등 발송), `playerId`. `GET /mailbox` 조회는
 `(playerId, deletedAt, expiresAt)` 조건으로 필터링.
 
 ### `player_coupon`
@@ -167,6 +171,29 @@
 
 **인덱스**: `(defId, purchaseIndex)` unique.
 
+### `master_random_box_grade_rate_def` / `master_random_box_custom_def`
+
+| 필드 | 설명 |
+|---|---|
+| `boxId` | 상자 인스턴스 ID(자연키) |
+| `name` | 표시용 상자 이름 |
+| `diamondCost` | 1회 뽑기 다이아 비용 |
+| `isActive` | false면 뽑기 대상에서 제외 |
+
+### `master_random_box_grade_rate`
+
+| 필드 | 설명 |
+|---|---|
+| `boxId`, `grade` | 자연키. `grade`는 자유 문자열(등급을 코드에 고정하지 않음) |
+| `rate` | 확률(정수 %) — 같은 `boxId` 내 합 100 |
+
+### `master_random_box_custom_pool`
+
+| 필드 | 설명 |
+|---|---|
+| `boxId`, `templateId` | 자연키 |
+| `weight` | 상대 가중치 |
+
 ### `master_data_meta`
 
 | 필드 | 설명 |
@@ -194,6 +221,10 @@
 
 **인덱스**: 전부 `(actorId, occurredAt: -1)` — playerId별 최신순 조회(gm_platform 로그
 조회 API의 주 쿼리 패턴).
+
+### `log_random_box`
+
+위와 동일한 공통 스키마. 조회 API가 아직 없어 인덱스는 두지 않았다.
 
 ### `stats_daily_active_players`
 

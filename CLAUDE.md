@@ -79,9 +79,11 @@ TECH_STACK.md의 "캐시/조회 최적화"라는 표현을 아래로 구체화�
   게임 이벤트 감사/통계용
 - 저장 위치: 로그 DB(`enhance_or_bust_log`, `infra/mongoLog.ts`)에 컨텐츠(도메인)별 컬렉션을
   분리해서 둔다(마스터데이터 로딩 전략의 "컨텐츠별 별도 컬렉션" 원칙과 동일) —
-  `log_auth`/`log_enhancement`/`log_synthesis`/`log_battle_stage`/`log_mailbox`
+  `log_auth`/`log_enhancement`/`log_synthesis`/`log_battle_stage`/`log_mailbox`/
+  `log_coupon`/`log_attendance`/`log_random_box`
 - 공통 스키마: `{actorId, action, changes, occurredAt}`. `actorId`는 playerId, 배치/크론처럼
-  사람이 아닌 주체가 남기면 `"SYSTEM"` sentinel(`shared-kernel/auditLog.ts`의 `SYSTEM_ACTOR`).
+  사람이 아닌 주체가 남기면 `"SYSTEM"` sentinel(`shared-kernel/auditLog.ts`의 `SYSTEM_ACTOR`),
+  GM 운영자 지급이면 `"GM"` sentinel(`GM_ACTOR`).
   `changes`는 액션마다 내용이 달라 자유 형식 객체로 둔다
 - 쓰기 시점: 메인 쓰기(player/player_mailbox)가 성공한 뒤에만 호출. 이 로그 기록 자체가 실패해도
   메인 흐름을 실패시키지 않고 try/catch로 삼키며 실패만 log4js에 남긴다(개발 컨벤션 7장 —
@@ -127,7 +129,7 @@ TECH_STACK.md의 "캐시/조회 최적화"라는 표현을 아래로 구체화�
 
 ## 바운디드 컨텍스트 (DDD)
 
-7개로 분리:
+8개로 분리:
 
 1. **Inventory** — 카드 보유
 2. **Enhancement** — 강화
@@ -136,6 +138,7 @@ TECH_STACK.md의 "캐시/조회 최적화"라는 표현을 아래로 구체화�
 5. **Economy** — 재화 (골드/강화석/다이아)
 6. **Mailbox** — 우편
 7. **Battle-Stage** — 전투 판정
+8. **RandomBox** — 랜덤박스(가챠) 뽑기
 
 각 컨텍스트는 독립된 도메인 모델과 Repository를 가진다. 컨텍스트 간 직접 참조를 피하고
 필요 시 도메인 이벤트나 애플리케이션 서비스 계층을 통해 연동한다.
@@ -434,7 +437,7 @@ TECH_STACK.md의 "캐시/조회 최적화"라는 표현을 아래로 구체화�
   `POST /gm/get-grade-configs`, `POST /gm/get-enhancement-rules`,
   `POST /gm/get-synthesis-rules`, `POST /gm/get-stage-configs`,
   `POST /gm/get-stage-card-drops` — 전부 요청 파라미터 없이 컬렉션 전체를 반환한다. **1차는
-  조회만 지원하고 수정/삭제는 아직 없다** — 플레이어 개인 재화와 달리 마스터데이터는 잘못
+  조회만 지원했고, 저장 API는 이후 컬렉션별로 모두 추가했다(아래)** — 플레이어 개인 재화와 달리 마스터데이터는 잘못
   저장되면 게임 전체 밸런스에 영향을 줘서, 저장 기능은 컬렉션별 값 검증(확률 0~1, 음수 불가
   등) 설계를 먼저 한 뒤 별도로 추가하기로 함. 카드 원형(`master_card_templates`)은 이
   원칙의 예외다 — gm_platform이 `[기획]카드 데이터` API를 EDITABLE_GRID
@@ -684,7 +687,7 @@ TECH_STACK.md의 "캐시/조회 최적화"라는 표현을 아래로 구체화�
 두 컬렉션에 걸친 쓰기이지만 트랜잭션으로 묶지 않고 멱등키 방식으로 처리.
 
 - player_mailbox 문서에 `sourceType` + `sourceId` 조합 유니크 인덱스로 중복 발송 차단
-  (예: `sourceType: "stage_clear"`, `sourceId: "{playerId}:{stageId}:{clearedAt}"`)
+  (예: `sourceType: "stage_clear"`, `sourceId`: 요청당 한 번 만든 UUID를 재시도 내내 재사용)
 - 쓰기 순서: player update 먼저 → 성공 시 player_mailbox insert. 재시도 시 유니크
   인덱스 충돌로 중복 삽입 방지
 - player 컨텍스트는 원래 원칙(트랜잭션 없이 낙관적 락)을 그대로 유지 — player_mailbox
