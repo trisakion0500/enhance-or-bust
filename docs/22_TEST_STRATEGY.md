@@ -24,8 +24,8 @@
 ## 현재 테스트 파일
 
 `src/**/*.e2e.test.ts` 패턴에 걸리는 파일은 라우트/배치 도메인당 하나씩이다
-(`src/contexts/{auth,battleStage,enhancement,synthesis,player,mailbox,attendance,gm}/**` +
-`mailboxCleanupService.e2e.test.ts`). coupon/randomBox는 아직 테스트 파일이 없다. 정확한 목록/개수는 리포지토리에서
+(`src/contexts/{auth,battleStage,enhancement,synthesis,player,mailbox,attendance,gm,randomBox}/**` +
+`mailboxCleanupService.e2e.test.ts`). coupon은 아직 테스트 파일이 없다. 정확한 목록/개수는 리포지토리에서
 `find src -name "*.e2e.test.ts"`로 항상 최신 상태를 직접 확인한다 — 이 문서에 개수를
 고정해서 적지 않는 이유는 테스트가 늘어날 때마다 이 문서를 갱신해야 하는 드리프트를
 피하기 위함이다.

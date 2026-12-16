@@ -3,9 +3,9 @@ import { ERROR_MAP } from "../../../shared-kernel/errorMap.js";
 import type { Card } from "./card.js";
 
 /**
- * 플레이어가 보유한 카드 목록. 슬롯 상한 검증은 여기서 하지 않는다 — 구체적 상한 수치가
- * 아직 GAME_DESIGN.md에 TBD이고, "차단"과 "결과 지급"이 서로 다른 코드 경로를 타야 해서
- * (CLAUDE.md "Inventory 슬롯 상한 구현 노트") 이 엔티티 하나로 판단할 문제가 아니다.
+ * 플레이어가 보유한 카드 목록. 슬롯 상한 검증은 여기서 하지 않는다 — 우편 수령과 랜덤박스
+ * 직접 뽑기가 각자의 에러로 거부하고, 합성처럼 카드가 줄어드는 경로는 검증이 필요 없어서다
+ * (CLAUDE.md "Inventory 슬롯 상한 구현 노트").
  * @author trisakion
  */
 export class Inventory {

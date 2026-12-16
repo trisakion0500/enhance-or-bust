@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { config } from "../../../config/env.js";
 import { BusinessException } from "../../../shared-kernel/businessException.js";
 import { ERROR_MAP } from "../../../shared-kernel/errorMap.js";
 import { Card } from "../../player/domain/card.js";
@@ -28,7 +29,8 @@ export interface RandomBoxDrawResult {
  * @param boxId 상자 인스턴스 ID
  * @param playerRepository Player 영속성 포트
  * @returns 뽑기 결과(결과 카드, 남은 다이아)
- * @throws {BusinessException} 상자 없음/비활성(RANDOM_BOX.NOT_FOUND), 상자 확률 테이블이
+ * @throws {BusinessException} 상자 없음/비활성(RANDOM_BOX.NOT_FOUND), 인벤토리 슬롯 상한
+ *   도달(RANDOM_BOX.INVENTORY_FULL, 다이아 차감 전 거부), 상자 확률 테이블이
  *   비어있거나 뽑힌 등급에 카드 원형이 없음(RANDOM_BOX.INTERNAL_ERROR, 운영 실수 — 재추첨/
  *   폴백 없음), 다이아 부족(ECONOMY.INSUFFICIENT_BALANCE), 재시도 초과 시 낙관적 락 충돌
  *   (COMMON.CONFLICT), 또는 같은 플레이어의 동시 요청으로 Redis 락을 못 잡으면
@@ -56,7 +58,8 @@ export async function drawGradeRateBox(
  * @param boxId 상자 인스턴스 ID
  * @param playerRepository Player 영속성 포트
  * @returns 뽑기 결과(결과 카드, 남은 다이아)
- * @throws {BusinessException} 상자 없음/비활성(RANDOM_BOX.NOT_FOUND), 상자 풀이 비어있음
+ * @throws {BusinessException} 상자 없음/비활성(RANDOM_BOX.NOT_FOUND), 인벤토리 슬롯 상한
+ *   도달(RANDOM_BOX.INVENTORY_FULL, 다이아 차감 전 거부), 상자 풀이 비어있음
  *   (RANDOM_BOX.INTERNAL_ERROR, 운영 실수), 다이아 부족(ECONOMY.INSUFFICIENT_BALANCE),
  *   재시도 초과 시 낙관적 락 충돌(COMMON.CONFLICT), 또는 같은 플레이어의 동시 요청으로
  *   Redis 락을 못 잡으면 COMMON.LOCKED(연타 방지)
@@ -81,20 +84,27 @@ function applyGradeRateDraw(player: Player, boxId: string): RandomBoxDrawResult 
   const def = masterDataCache.getRandomBoxGradeRateDef(boxId);
   if (!def || !def.isActive) throw new BusinessException(ERROR_MAP.RANDOM_BOX.NOT_FOUND, { boxId });
 
-  player.economy.deductDiamond(def.diamondCost);
-  const templateId = resolveRandomBoxDraw("gradeRate", boxId);
-  const card = new Card(randomUUID(), templateId);
-  player.inventory.addCard(card);
-
-  return { resultCardId: card.cardId, resultTemplateId: templateId, diamond: player.economy.diamond };
+  return payAndDraw(player, "gradeRate", boxId, def.diamondCost);
 }
 
 function applyCustomDraw(player: Player, boxId: string): RandomBoxDrawResult {
   const def = masterDataCache.getRandomBoxCustomDef(boxId);
   if (!def || !def.isActive) throw new BusinessException(ERROR_MAP.RANDOM_BOX.NOT_FOUND, { boxId });
 
-  player.economy.deductDiamond(def.diamondCost);
-  const templateId = resolveRandomBoxDraw("custom", boxId);
+  return payAndDraw(player, "custom", boxId, def.diamondCost);
+}
+
+/**
+ * 다이아 차감 + 뽑기 + 카드 지급 — 두 상자 종류의 직접 뽑기가 공유한다. 인벤토리 슬롯 상한은
+ * 다이아를 차감하기 전에 검증한다(CLAUDE.md "Inventory 슬롯 상한 구현 노트").
+ */
+function payAndDraw(player: Player, boxType: RandomBoxType, boxId: string, diamondCost: number): RandomBoxDrawResult {
+  const cardCount = player.inventory.getCards().length;
+  if (cardCount >= config.inventorySlotCap)
+    throw new BusinessException(ERROR_MAP.RANDOM_BOX.INVENTORY_FULL, { playerId: player.playerId, boxId, cardCount });
+
+  player.economy.deductDiamond(diamondCost);
+  const templateId = resolveRandomBoxDraw(boxType, boxId);
   const card = new Card(randomUUID(), templateId);
   player.inventory.addCard(card);
 

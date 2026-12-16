@@ -13,7 +13,7 @@
 
 - **핵심 기술**: Node.js 22 + Express + TypeScript · MongoDB(낙관적 락 + 멀티도큐먼트
   트랜잭션 + Change Streams) · Redis(세션/분산 락) · 바닐라 JavaScript
-- **정량 현황**: 8개 바운디드 컨텍스트, API 엔드포인트 56개(GM 연동 35개 포함), e2e 테스트 8개 도메인
+- **정량 현황**: 8개 바운디드 컨텍스트, API 엔드포인트 56개(GM 연동 35개 포함), e2e 테스트 9개 도메인
 - **기술적 강조점**: Redis 짧은 TTL 락으로 낙관적 락 재시도 폭주 방지 · `(sourceType,
   sourceId)` 유니크 인덱스 기반 우편 멱등 발송 · 마스터 데이터 Change Stream + 폴링
   이중 안전망 · 스케일아웃 대비 로그 파일 인스턴스 suffix
@@ -294,7 +294,7 @@ MongoDB는 반드시 **replica set**으로 띄워야 한다(Change Streams/우�
 - [x] 스테이지 클리어 보상 Mailbox 경유 지급 + 확률적 카드 드랍
 - [x] 만료 우편 정리 배치(node-cron, 인스턴스 중복 실행 방지)
 - [x] Redis 분산 락(강화/합성/전투-스테이지, 플레이어 단위 짧은 TTL, fail-fast)
-- [x] 인벤토리 슬롯 상한(우편 수령 시점 검증)
+- [x] 인벤토리 슬롯 상한(우편 수령/랜덤박스 직접 뽑기 시점 검증)
 - [x] 프론트엔드 핵심 루프(인벤토리/강화/합성/전투/우편, SPA-lite)
 - [x] 감사 로그/DAU/전투 스테이지 승률 통계
 - [x] gm_platform 연동(X-API-Key 인증) — 플레이어/감사로그 조회, 마스터데이터 13종
@@ -303,7 +303,7 @@ MongoDB는 반드시 **replica set**으로 띄워야 한다(Change Streams/우�
 - [x] coupon_platform 연동(API Key+HMAC 서명, 발신 방향) — 쿠폰 사용(reserve/confirm),
       크래시 복구용 상태 추적(`player_coupon`), 매일 새벽 4시 재처리 배치
 - [x] 출석보상(일반/이벤트 출석부, 자동 지급, 캐치업 구매) API + e2e 테스트
-- [x] 랜덤박스(등급비율/커스텀 상자 직접 뽑기) API
+- [x] 랜덤박스(등급비율/커스텀 상자 직접 뽑기) API + e2e 테스트
 
 세부 구현 내역은 [`docs/09_AUTH_SECURITY.md`](docs/09_AUTH_SECURITY.md),
 [`docs/18_GM_PLATFORM_INTEGRATION.md`](docs/18_GM_PLATFORM_INTEGRATION.md),
@@ -317,8 +317,8 @@ MongoDB는 반드시 **replica set**으로 띄워야 한다(Change Streams/우�
   확률(80/20), 가챠 확률(N/R/SR/SSR), 몬스터 기본 스탯 모두 실측 전 임시값이다. 몬스터
   기본 스탯은 실사용 중 최약체 시작 카드가 스테이지 1~2에서 결정론적으로(확률 요소 없는
   전투라) 막히는 게 확인돼 한 차례 하향 조정했지만, 정식 밸런싱은 아직이다.
-- **쿠폰/랜덤박스는 자동화 테스트가 없다** — 두 기능의 플레이어용 API는 e2e 테스트
-  파일이 아직 없고 수동으로만 확인했다.
+- **쿠폰은 자동화 테스트가 없다** — 쿠폰 사용 API는 e2e 테스트 파일이 아직 없고
+  수동으로만 확인했다.
 - **계정 연결 기능 없음** — 같은 사람이 구글/페이스북 각각으로 로그인하면 서로 다른
   Player로 생성된다. 여러 로그인 수단을 한 플레이어에 연결하는 기능은 다루지 않았다.
 - **환경별 설정 파일 분리 없음** — `log4js.${NODE_ENV}.json`처럼 환경별로 로깅 설정을
