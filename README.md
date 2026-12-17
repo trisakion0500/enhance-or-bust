@@ -52,10 +52,10 @@ MongoDB의 낙관적 락/트랜잭션/Change Streams를 실전처럼 써볼 핑�
 - **서버 권위(server-authoritative) 원칙** — 강화/합성 성공 확률, 전투 판정(승패·
   데미지)은 전부 서버가 직접 계산한다. 클라이언트는 대상 ID만 보내고, 결과값을
   클라이언트가 주장해도 서버는 신뢰하지 않는다.
-- **애그리게잇 경계 = 원자성 경계** — Inventory/Progression/Economy/Battle-Stage 4개
-  컨텍스트는 항상 같은 플레이어 문서 안에서 낙관적 락 하나로 원자적으로 바뀐다. DDD
-  관점에서 이 넷은 이미 하나의 애그리게잇(`Player`)이라는 판단으로 Repository도 하나로
-  둔다.
+- **애그리게잇 경계 = 원자성 경계** — 플레이어의 Inventory·Economy·Progression과 전투
+  진행 상태(clearedStage)는 player 문서 하나에 담긴 하나의 애그리게잇(Player)이다.
+  enhancement·synthesis·randomBox·battleStage 컨텍스트는 이 문서를 version 낙관적 락으로
+  쓰는 쪽이다. 그래서 Repository도 하나로 둔다.
 - **우편(Mailbox) 경유 멱등 지급** — 두 컬렉션(player/player_mailbox)에 걸친 쓰기는
   트랜잭션 대신 `(sourceType, sourceId)` 유니크 인덱스 멱등키로 처리한다. 재시도가
   일어나도 같은 보상이 두 번 발송되지 않는다.
@@ -116,9 +116,9 @@ MongoDB의 낙관적 락/트랜잭션/Change Streams를 실전처럼 써볼 핑�
 
 8개로 분리한다 — Inventory(카드 보유) / Enhancement(강화) / Synthesis(합성) /
 Progression(레벨업) / Economy(재화) / Mailbox(우편) / Battle-Stage(전투 판정) /
-RandomBox(랜덤박스 뽑기). 이 중
-Inventory/Progression/Economy/Battle-Stage 4개는 `Player` 애그리게잇 하나로 묶여 있다
-(위 "핵심 아이디어" 참고). 상세는 [`docs/04_DATA_MODEL.md`](docs/04_DATA_MODEL.md).
+RandomBox(랜덤박스 뽑기). 플레이어의 Inventory·Economy·Progression과 전투 진행
+상태(clearedStage)는 player 문서 하나에 담긴 하나의 애그리게잇(Player)이다
+([컨텍스트 맵](docs/diagrams/contexts.html), 위 "핵심 아이디어" 참고). 상세는 [`docs/04_DATA_MODEL.md`](docs/04_DATA_MODEL.md).
 
 ---
 

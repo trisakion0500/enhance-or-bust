@@ -1,0 +1,465 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "enhance-or-bust (강화하다 망함) — 게임서버 아키텍처",
+    "output": "docs/diagrams/architecture.html",
+    "locale": "ko",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/trisakion0500/enhance-or-bust.git",
+      "provider": "github",
+      "revision": "aefa2cf5988e9face32b6543b3f07fca7cdc8c94"
+    }
+  },
+  "components": [
+    {
+      "id": "google",
+      "type": "external",
+      "label": "Google OAuth",
+      "sublabel": "google-auth-library",
+      "pos": [
+        330,
+        40
+      ],
+      "size": [
+        130,
+        60
+      ],
+      "sources": [
+        {
+          "path": "src/contexts/auth/infrastructure/googleAuth.ts",
+          "line": 9,
+          "end_line": 9
+        },
+        {
+          "path": "src/contexts/auth/infrastructure/googleAuth.ts",
+          "line": 28,
+          "end_line": 28
+        },
+        {
+          "path": "src/contexts/auth/infrastructure/googleAuth.ts",
+          "line": 60,
+          "end_line": 62
+        }
+      ]
+    },
+    {
+      "id": "facebook",
+      "type": "external",
+      "label": "Facebook",
+      "sublabel": "Graph API",
+      "pos": [
+        40,
+        110
+      ],
+      "size": [
+        160,
+        60
+      ],
+      "sources": [
+        {
+          "path": "src/contexts/auth/infrastructure/facebookAuth.ts",
+          "line": 45,
+          "end_line": 50
+        }
+      ]
+    },
+    {
+      "id": "browser",
+      "type": "frontend",
+      "label": "플레이어 브라우저",
+      "sublabel": "public/js 바닐라 SPA",
+      "pos": [
+        40,
+        248
+      ],
+      "size": [
+        160,
+        64
+      ],
+      "sources": [
+        {
+          "path": "public/js/api.js",
+          "line": 9,
+          "end_line": 9
+        },
+        {
+          "path": "public/index.html",
+          "line": 60,
+          "end_line": 60
+        }
+      ]
+    },
+    {
+      "id": "gmplat",
+      "type": "external",
+      "label": "gm_platform",
+      "sublabel": "운영자 GM 툴",
+      "pos": [
+        40,
+        400
+      ],
+      "size": [
+        160,
+        64
+      ],
+      "sources": [
+        {
+          "path": "src/shared-kernel/gmApiKeyAuth.ts",
+          "line": 18,
+          "end_line": 27
+        },
+        {
+          "path": "src/contexts/gm/routes/gmRoutes.ts",
+          "line": 592,
+          "end_line": 595
+        }
+      ]
+    },
+    {
+      "id": "redis",
+      "type": "database",
+      "label": "Redis",
+      "sublabel": "세션 · 플레이어 락",
+      "pos": [
+        480,
+        40
+      ],
+      "size": [
+        130,
+        64
+      ],
+      "sources": [
+        {
+          "path": "src/infra/redis.ts",
+          "line": 44,
+          "end_line": 50
+        },
+        {
+          "path": "src/contexts/auth/infrastructure/sessionStore.ts",
+          "line": 18,
+          "end_line": 25
+        },
+        {
+          "path": "src/shared-kernel/redisLock.ts",
+          "line": 46,
+          "end_line": 53
+        }
+      ]
+    },
+    {
+      "id": "api",
+      "type": "backend",
+      "label": "API 서버 (Express)",
+      "sublabel": "바운디드 컨텍스트 10개 · 컨텍스트 맵 참고",
+      "tag": "dbHealthGate 503",
+      "pos": [
+        330,
+        210
+      ],
+      "size": [
+        260,
+        140
+      ],
+      "sources": [
+        {
+          "path": "src/server.ts",
+          "line": 36,
+          "end_line": 73
+        },
+        {
+          "path": "src/index.ts",
+          "line": 59,
+          "end_line": 68
+        },
+        {
+          "path": "src/shared-kernel/dbHealthGate.ts",
+          "line": 21,
+          "end_line": 21
+        }
+      ]
+    },
+    {
+      "id": "jobs",
+      "type": "backend",
+      "label": "크론 배치",
+      "sublabel": "우편 정리 · 쿠폰 재처리",
+      "pos": [
+        740,
+        600
+      ],
+      "size": [
+        200,
+        64
+      ],
+      "sources": [
+        {
+          "path": "src/index.ts",
+          "line": 70,
+          "end_line": 81
+        },
+        {
+          "path": "src/contexts/mailbox/application/mailboxCleanupService.ts",
+          "line": 23,
+          "end_line": 39
+        },
+        {
+          "path": "src/contexts/coupon/application/couponService.ts",
+          "line": 160,
+          "end_line": 178
+        }
+      ]
+    },
+    {
+      "id": "watcher",
+      "type": "backend",
+      "label": "마스터데이터 워처",
+      "sublabel": "Change Stream + 폴링",
+      "pos": [
+        740,
+        40
+      ],
+      "size": [
+        200,
+        64
+      ],
+      "sources": [
+        {
+          "path": "src/shared-kernel/masterData/masterDataWatcher.ts",
+          "line": 41,
+          "end_line": 41
+        },
+        {
+          "path": "src/shared-kernel/masterData/masterDataWatcher.ts",
+          "line": 110,
+          "end_line": 110
+        },
+        {
+          "path": "src/index.ts",
+          "line": 54,
+          "end_line": 57
+        }
+      ]
+    },
+    {
+      "id": "mongo",
+      "type": "database",
+      "label": "MongoDB 게임 DB",
+      "sublabel": "player · player_* · master_*",
+      "pos": [
+        740,
+        245
+      ],
+      "size": [
+        200,
+        70
+      ],
+      "sources": [
+        {
+          "path": "src/infra/mongo.ts",
+          "line": 14,
+          "end_line": 20
+        },
+        {
+          "path": "src/infra/mongo.ts",
+          "line": 56,
+          "end_line": 59
+        },
+        {
+          "path": "src/contexts/mailbox/infrastructure/mongoMailboxRepository.ts",
+          "line": 80,
+          "end_line": 80
+        }
+      ]
+    },
+    {
+      "id": "logdb",
+      "type": "database",
+      "label": "MongoDB 로그 DB",
+      "sublabel": "log_* · stats_* · attempts_*",
+      "pos": [
+        740,
+        430
+      ],
+      "size": [
+        200,
+        70
+      ],
+      "sources": [
+        {
+          "path": "src/infra/mongoLog.ts",
+          "line": 15,
+          "end_line": 30
+        },
+        {
+          "path": "src/shared-kernel/auditLog.ts",
+          "line": 40,
+          "end_line": 49
+        },
+        {
+          "path": "src/shared-kernel/dailyActive.ts",
+          "line": 17,
+          "end_line": 26
+        }
+      ]
+    },
+    {
+      "id": "coupon",
+      "type": "external",
+      "label": "coupon_platform",
+      "sublabel": "S2S 쿠폰 API",
+      "pos": [
+        370,
+        600
+      ],
+      "size": [
+        170,
+        64
+      ],
+      "sources": [
+        {
+          "path": "src/contexts/coupon/infrastructure/couponS2sClient.ts",
+          "line": 118,
+          "end_line": 135
+        },
+        {
+          "path": "src/index.ts",
+          "line": 76,
+          "end_line": 76
+        }
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "browser-api",
+      "from": "browser",
+      "to": "api",
+      "label": "세션 쿠키 API",
+      "variant": "emphasis"
+    },
+    {
+      "id": "gm-api",
+      "from": "gmplat",
+      "to": "api",
+      "label": "X-API-Key",
+      "variant": "security"
+    },
+    {
+      "id": "api-google",
+      "from": "api",
+      "to": "google",
+      "label": "ID 토큰 검증",
+      "variant": "security"
+    },
+    {
+      "id": "api-facebook",
+      "from": "api",
+      "to": "facebook",
+      "label": "코드 교환·/me"
+    },
+    {
+      "id": "api-redis",
+      "from": "api",
+      "to": "redis",
+      "label": "세션·락"
+    },
+    {
+      "id": "api-mongo",
+      "from": "api",
+      "to": "mongo",
+      "label": "낙관적 락",
+      "variant": "emphasis"
+    },
+    {
+      "id": "api-logdb",
+      "from": "api",
+      "to": "logdb",
+      "label": "감사 로그·DAU",
+      "variant": "dashed"
+    },
+    {
+      "id": "api-coupon",
+      "from": "api",
+      "to": "coupon",
+      "label": "HMAC reserve·confirm",
+      "variant": "security"
+    },
+    {
+      "id": "jobs-mongo",
+      "from": "jobs",
+      "to": "mongo",
+      "label": "만료 우편 삭제",
+      "fromSide": "right",
+      "toSide": "right"
+    },
+    {
+      "id": "jobs-logdb",
+      "from": "jobs",
+      "to": "logdb",
+      "label": "배치 로그",
+      "variant": "dashed"
+    },
+    {
+      "id": "jobs-coupon",
+      "from": "jobs",
+      "to": "coupon",
+      "label": "confirm 재처리",
+      "variant": "security"
+    },
+    {
+      "id": "mongo-watcher",
+      "from": "mongo",
+      "to": "watcher",
+      "label": "Change Stream",
+      "variant": "dashed"
+    },
+    {
+      "id": "watcher-api",
+      "from": "watcher",
+      "to": "api",
+      "label": "캐시 리로드"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "쓰기 원자성",
+      "items": [
+        "player 문서 하나에 Inventory·Economy·Progression·Battle-Stage를 묶고 version 낙관적 락으로 갱신",
+        "강화·합성·전투·뽑기는 Redis 플레이어 락(TTL 5초)으로 감싸고, 획득 실패 시 429로 즉시 거부",
+        "우편 발송은 트랜잭션 없이 (sourceType, sourceId) 유니크 인덱스로 멱등 처리 — 재시도해도 중복 지급 없음",
+        "멀티도큐먼트 트랜잭션은 우편 수령과 출석에만 사용"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "장애 격리",
+      "items": [
+        "게임 DB·Redis 다운이 12초를 넘으면 dbHealthGate가 API를 503으로 차단 (/health·정적 파일은 예외)",
+        "로그 DB는 게임 DB와 같은 MONGO_URI를 쓰지만 클라이언트·계정이 별도 — 기록 실패는 삼키고 차단 대상도 아님",
+        "API·크론·워처는 src/index.ts 한 프로세스에서 실행"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "연동·보조 도구",
+      "items": [
+        "gm_platform은 /gm/* 라우트별 X-API-Key 검증 (키 미설정 시 거부)",
+        "쿠폰은 reserve 직후 player_coupon에 기록하고, 우편 지급 후 confirm 보고",
+        "CLI: npm run seed가 master_* 컬렉션 적재 (런타임 연결 아님)"
+      ]
+    },
+    {
+      "dot": "slate",
+      "title": "선 스타일",
+      "items": [
+        "초록 실선: 주요 요청·쓰기 경로",
+        "회색 실선: 보조 호출",
+        "빨간 점선: 인증·서명이 걸린 호출",
+        "보라 점선: 비동기·로그 기록·변경 알림"
+      ]
+    }
+  ]
+}

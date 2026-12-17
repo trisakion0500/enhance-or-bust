@@ -143,9 +143,10 @@ TECH_STACK.md의 "캐시/조회 최적화"라는 표현을 아래로 구체화�
 각 컨텍스트는 독립된 도메인 모델과 Repository를 가진다. 컨텍스트 간 직접 참조를 피하고
 필요 시 도메인 이벤트나 애플리케이션 서비스 계층을 통해 연동한다.
 
-> 참고: Inventory/Progression/Economy/Battle-Stage 4개 컨텍스트는 항상 같은 문서 안에서
-> 낙관적 락 하나로 원자적으로 바뀐다 — DDD에서 애그리게잇 경계는 곧 원자성 경계이므로,
-> 이 네 컨텍스트는 이미 하나의 애그리게잇(`Player`)이다. 그래서 Repository도 컨텍스트별로
+> 참고: 플레이어의 Inventory·Economy·Progression과 전투 진행 상태(clearedStage)는 player
+> 문서 하나에 담긴 하나의 애그리게잇(Player)이다([컨텍스트 맵](docs/diagrams/contexts.html))
+> — DDD에서 애그리게잇 경계는 곧 원자성 경계이므로 이 문서는 낙관적 락 하나로 원자적으로
+> 바뀐다. 그래서 Repository도 컨텍스트별로
 > 나누지 않고 `PlayerRepository` 하나로 둔다. 컨텍스트별 도메인 엔티티/값객체(Card,
 > Inventory, Economy 등)는 `Player` 애그리게잇 내부 구성요소로 계속 분리 관리한다 —
 > 코드 조직 목적의 논리적 분리일 뿐, 별도 Repository/영속성 경계는 아니다. 상세는 아래

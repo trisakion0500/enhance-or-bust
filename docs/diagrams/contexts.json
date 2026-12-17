@@ -1,0 +1,527 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "enhance-or-bust (강화하다 망함) — 바운디드 컨텍스트 맵",
+    "output": "docs/diagrams/contexts.html",
+    "locale": "ko",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/trisakion0500/enhance-or-bust.git",
+      "provider": "github",
+      "revision": "aefa2cf5988e9face32b6543b3f07fca7cdc8c94"
+    }
+  },
+  "components": [
+    {
+      "id": "oauth",
+      "type": "external",
+      "label": "Google · Facebook",
+      "sublabel": "소셜 로그인",
+      "pos": [
+        40,
+        40
+      ],
+      "size": [
+        170,
+        60
+      ],
+      "sources": [
+        {
+          "path": "src/contexts/auth/infrastructure/googleAuth.ts",
+          "line": 28,
+          "end_line": 28
+        },
+        {
+          "path": "src/contexts/auth/infrastructure/facebookAuth.ts",
+          "line": 45,
+          "end_line": 50
+        }
+      ]
+    },
+    {
+      "id": "gmplat",
+      "type": "external",
+      "label": "gm_platform",
+      "sublabel": "운영자 GM 툴",
+      "pos": [
+        40,
+        150
+      ],
+      "size": [
+        170,
+        64
+      ],
+      "sources": [
+        {
+          "path": "src/shared-kernel/gmApiKeyAuth.ts",
+          "line": 18,
+          "end_line": 27
+        }
+      ]
+    },
+    {
+      "id": "couponplat",
+      "type": "external",
+      "label": "coupon_platform",
+      "sublabel": "S2S 쿠폰 API",
+      "pos": [
+        40,
+        335
+      ],
+      "size": [
+        170,
+        60
+      ],
+      "sources": [
+        {
+          "path": "src/contexts/coupon/infrastructure/couponS2sClient.ts",
+          "line": 118,
+          "end_line": 135
+        }
+      ]
+    },
+    {
+      "id": "auth",
+      "type": "backend",
+      "label": "auth",
+      "sublabel": "로그인·가입 · 세션",
+      "pos": [
+        330,
+        40
+      ],
+      "size": [
+        170,
+        60
+      ],
+      "sources": [
+        {
+          "path": "src/contexts/auth/application/authService.ts",
+          "line": 72,
+          "end_line": 72
+        },
+        {
+          "path": "src/contexts/auth/application/authService.ts",
+          "line": 121,
+          "end_line": 126
+        }
+      ]
+    },
+    {
+      "id": "gm",
+      "type": "backend",
+      "label": "gm",
+      "sublabel": "조회 · 저장 · 지급",
+      "pos": [
+        330,
+        150
+      ],
+      "size": [
+        170,
+        64
+      ],
+      "sources": [
+        {
+          "path": "src/contexts/gm/application/gmService.ts",
+          "line": 87,
+          "end_line": 87
+        },
+        {
+          "path": "src/contexts/gm/application/gmService.ts",
+          "line": 207,
+          "end_line": 207
+        },
+        {
+          "path": "src/contexts/gm/application/gmService.ts",
+          "line": 695,
+          "end_line": 695
+        }
+      ]
+    },
+    {
+      "id": "coupon",
+      "type": "backend",
+      "label": "coupon",
+      "sublabel": "쿠폰 사용",
+      "pos": [
+        330,
+        335
+      ],
+      "size": [
+        170,
+        60
+      ],
+      "sources": [
+        {
+          "path": "src/contexts/coupon/application/couponService.ts",
+          "line": 125,
+          "end_line": 132
+        }
+      ]
+    },
+    {
+      "id": "attendance",
+      "type": "backend",
+      "label": "attendance",
+      "sublabel": "출석 · 캐치업 구매",
+      "pos": [
+        640,
+        150
+      ],
+      "size": [
+        190,
+        64
+      ],
+      "sources": [
+        {
+          "path": "src/contexts/attendance/application/attendanceService.ts",
+          "line": 178,
+          "end_line": 178
+        },
+        {
+          "path": "src/contexts/attendance/application/attendanceService.ts",
+          "line": 423,
+          "end_line": 424
+        }
+      ]
+    },
+    {
+      "id": "mailbox",
+      "type": "backend",
+      "label": "mailbox",
+      "sublabel": "(sourceType, sourceId) 멱등 발송",
+      "pos": [
+        640,
+        320
+      ],
+      "size": [
+        190,
+        90
+      ],
+      "sources": [
+        {
+          "path": "src/contexts/mailbox/application/mailboxService.ts",
+          "line": 37,
+          "end_line": 60
+        },
+        {
+          "path": "src/contexts/mailbox/infrastructure/mongoMailboxRepository.ts",
+          "line": 47,
+          "end_line": 47
+        },
+        {
+          "path": "src/contexts/mailbox/infrastructure/mongoMailboxRepository.ts",
+          "line": 80,
+          "end_line": 110
+        }
+      ]
+    },
+    {
+      "id": "player",
+      "type": "backend",
+      "label": "player",
+      "sublabel": "애그리게잇 루트 · player 문서 · PlayerRepository",
+      "pos": [
+        1020,
+        300
+      ],
+      "size": [
+        300,
+        130
+      ],
+      "sources": [
+        {
+          "path": "src/contexts/player/infrastructure/mongoPlayerRepository.ts",
+          "line": 112,
+          "end_line": 115
+        },
+        {
+          "path": "src/shared-kernel/optimisticPlayerWrite.ts",
+          "line": 39,
+          "end_line": 39
+        },
+        {
+          "path": "src/contexts/player/application/playerService.ts",
+          "line": 96,
+          "end_line": 96
+        }
+      ]
+    },
+    {
+      "id": "enhancement",
+      "type": "backend",
+      "label": "enhancement",
+      "sublabel": "강화",
+      "pos": [
+        1390,
+        250
+      ],
+      "size": [
+        170,
+        60
+      ],
+      "sources": [
+        {
+          "path": "src/contexts/enhancement/application/enhancementService.ts",
+          "line": 40,
+          "end_line": 40
+        }
+      ]
+    },
+    {
+      "id": "synthesis",
+      "type": "backend",
+      "label": "synthesis",
+      "sublabel": "합성",
+      "pos": [
+        1390,
+        380
+      ],
+      "size": [
+        170,
+        60
+      ],
+      "sources": [
+        {
+          "path": "src/contexts/synthesis/application/synthesisService.ts",
+          "line": 48,
+          "end_line": 48
+        },
+        {
+          "path": "src/contexts/synthesis/application/synthesisService.ts",
+          "line": 78,
+          "end_line": 78
+        }
+      ]
+    },
+    {
+      "id": "randomBox",
+      "type": "backend",
+      "label": "randomBox",
+      "sublabel": "상점 역할 · 다이아 뽑기",
+      "pos": [
+        1020,
+        520
+      ],
+      "size": [
+        170,
+        64
+      ],
+      "sources": [
+        {
+          "path": "src/contexts/randomBox/application/randomBoxService.ts",
+          "line": 45,
+          "end_line": 45
+        },
+        {
+          "path": "src/contexts/randomBox/application/randomBoxService.ts",
+          "line": 73,
+          "end_line": 73
+        }
+      ]
+    },
+    {
+      "id": "battleStage",
+      "type": "backend",
+      "label": "battleStage",
+      "sublabel": "전투 판정 · 보상",
+      "pos": [
+        1210,
+        520
+      ],
+      "size": [
+        170,
+        64
+      ],
+      "sources": [
+        {
+          "path": "src/contexts/battleStage/application/battleStageService.ts",
+          "line": 86,
+          "end_line": 86
+        },
+        {
+          "path": "src/contexts/battleStage/application/battleStageService.ts",
+          "line": 95,
+          "end_line": 95
+        }
+      ]
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "security-group",
+      "label": "외부 연동 어댑터",
+      "wraps": [
+        "auth",
+        "gm",
+        "coupon"
+      ]
+    },
+    {
+      "kind": "region",
+      "label": "Player 문서 쓰기 경계 (version 낙관적 락)",
+      "wraps": [
+        "player",
+        "enhancement",
+        "synthesis",
+        "randomBox",
+        "battleStage"
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "auth-oauth",
+      "from": "auth",
+      "to": "oauth",
+      "label": "토큰 검증",
+      "variant": "security"
+    },
+    {
+      "id": "gmplat-gm",
+      "from": "gmplat",
+      "to": "gm",
+      "label": "X-API-Key",
+      "variant": "security"
+    },
+    {
+      "id": "coupon-couponplat",
+      "from": "coupon",
+      "to": "couponplat",
+      "label": "HMAC",
+      "variant": "security"
+    },
+    {
+      "id": "auth-player",
+      "from": "auth",
+      "to": "player",
+      "label": "가입·로그인 조회"
+    },
+    {
+      "id": "gm-player",
+      "from": "gm",
+      "to": "player",
+      "label": "플레이어 조회"
+    },
+    {
+      "id": "gm-attendance",
+      "from": "gm",
+      "to": "attendance",
+      "label": "출석부 정의 저장"
+    },
+    {
+      "id": "gm-mailbox",
+      "from": "gm",
+      "to": "mailbox",
+      "label": "GM 지급",
+      "variant": "emphasis"
+    },
+    {
+      "id": "coupon-mailbox",
+      "from": "coupon",
+      "to": "mailbox",
+      "label": "쿠폰 보상",
+      "variant": "emphasis"
+    },
+    {
+      "id": "attendance-mailbox",
+      "from": "attendance",
+      "to": "mailbox",
+      "label": "출석 보상",
+      "variant": "emphasis"
+    },
+    {
+      "id": "battle-mailbox",
+      "from": "battleStage",
+      "to": "mailbox",
+      "label": "클리어 보상",
+      "variant": "emphasis",
+      "fromSide": "bottom",
+      "toSide": "bottom",
+      "via": [
+        [
+          1295,
+          640
+        ],
+        [
+          735,
+          640
+        ]
+      ]
+    },
+    {
+      "id": "mailbox-player",
+      "from": "mailbox",
+      "to": "player",
+      "label": "수령 트랜잭션·슬롯 상한",
+      "variant": "emphasis"
+    },
+    {
+      "id": "mailbox-randombox",
+      "from": "mailbox",
+      "to": "randomBox",
+      "label": "우편 개봉 뽑기"
+    },
+    {
+      "id": "player-attendance",
+      "from": "player",
+      "to": "attendance",
+      "label": "로그인 출석 처리"
+    },
+    {
+      "id": "attendance-player",
+      "from": "attendance",
+      "to": "player",
+      "label": "캐치업 골드 차감"
+    },
+    {
+      "id": "enh-player",
+      "from": "enhancement",
+      "to": "player"
+    },
+    {
+      "id": "syn-player",
+      "from": "synthesis",
+      "to": "player"
+    },
+    {
+      "id": "rb-player",
+      "from": "randomBox",
+      "to": "player"
+    },
+    {
+      "id": "bs-player",
+      "from": "battleStage",
+      "to": "player"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "Player 애그리게잇",
+      "items": [
+        "Inventory·Economy·Progression과 전투 진행 상태(clearedStage)가 player 문서 하나에 묶인 애그리게잇",
+        "enhancement·synthesis·randomBox·battleStage는 애그리게잇 구성원이 아니라 player 문서를 쓰는 컨텍스트 — withOptimisticRetry로 version 낙관적 락 저장 (영역 안 무라벨 선)",
+        "randomBox가 상점 역할 — 다이아로 직접 뽑기"
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "우편 경유 지급",
+      "items": [
+        "battleStage·attendance·coupon·gm 보상은 모두 sendMail()로 발송, (sourceType, sourceId) 유니크 인덱스로 멱등",
+        "수령(claimMail)은 player_mailbox+player 트랜잭션, 카드 첨부 시 인벤토리 슬롯 상한 검증",
+        "우편에 담긴 랜덤박스는 수령 시점에 randomBox 뽑기 로직 호출"
+      ]
+    },
+    {
+      "dot": "slate",
+      "title": "선 스타일",
+      "items": [
+        "초록 실선: 우편 경유 지급 흐름",
+        "회색 실선: 컨텍스트 간 호출",
+        "빨간 점선: 외부 인증·서명 호출"
+      ]
+    }
+  ]
+}

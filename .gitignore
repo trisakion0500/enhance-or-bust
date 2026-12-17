@@ -14,3 +14,5 @@ dist/
 Thumbs.db
 
 CLAUDE.local.md
+
+.archify/
