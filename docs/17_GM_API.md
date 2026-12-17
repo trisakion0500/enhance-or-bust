@@ -10,7 +10,7 @@
 gm_platform의 외부 API 규약(`{ result, message, data: [...] }`, `data`는 항상 배열)을
 따른다 — gm_platform 쪽에서 이 엔드포인트를 KEY_VALUE/GRID로 등록해 결과를 보여준다.
 `X-API-Key` 헤더가 없거나 값이 일치하지 않으면 이유를 구분하지 않고 전부 10001로
-응답한다(모든 GM 엔드포인트 공통).
+응답한다(모든 GM 엔드포인트 공통). 서버에 `GM_PLATFORM_API_KEY`가 비어 있어도 똑같이 10001로 거부한다.
 
 ### `POST /gm/get-player`
 

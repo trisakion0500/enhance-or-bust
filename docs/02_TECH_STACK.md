@@ -14,7 +14,7 @@
 |---|---|---|
 | 런타임 | Node.js | 22 LTS (`--env-file` 네이티브 지원 전제) |
 | 언어 | TypeScript | 5.9.3 |
-| 웹 프레임워크 | Express | 4.22.2 |
+| 웹 프레임워크 | Express | 4.22.3 |
 | 통신 방식 | REST API | — |
 | dev 실행기 | tsx (watch 모드) | 4.23.12 |
 | 로깅 | log4js | 6.9.1 |
