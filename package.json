@@ -12,19 +12,19 @@
     "prepare": "husky"
   },
   "dependencies": {
-    "express": "4.22.2",
-    "google-auth-library": "11.0.2",
+    "express": "4.22.3",
+    "google-auth-library": "11.4.0",
     "log4js": "6.9.1",
-    "mongodb": "6.21.0",
+    "mongodb": "6.22.0",
     "node-cron": "4.6.0",
     "redis": "4.7.1"
   },
   "devDependencies": {
     "@types/express": "4.17.25",
-    "@types/node": "22.20.1",
+    "@types/node": "22.20.8",
     "@types/node-cron": "3.0.11",
     "husky": "9.1.7",
-    "tsx": "4.23.12",
+    "tsx": "4.23.16",
     "typescript": "5.9.3"
   }
 }
