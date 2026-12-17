@@ -80,7 +80,8 @@ Player가 생성된다(계정 연결 기능 없음).
 
 세션 쿠키가 아니라 `X-API-Key` 헤더(`GM_PLATFORM_API_KEY` env)로 인증한다. 비교는
 `timingSafeEqual`로 수행(타이밍 공격 방지). 헤더가 없거나 값이 일치하지 않으면 이유를
-구분하지 않고 전부 `GM.UNAUTHORIZED`(10001)로 응답한다.
+구분하지 않고 전부 `GM.UNAUTHORIZED`(10001)로 응답한다. 서버에 `GM_PLATFORM_API_KEY`가
+비어 있을 때도 똑같이 거부하고, 원인은 서버 로그에만 남긴다.
 
 `gmApiKeyAuth` 미들웨어는 `router.use()`로 전체에 걸지 않고 라우트별로 개별 적용한다 —
 `gmRoutes`가 프리픽스 없이 `app.use()`로 마운트되는 구조상, 다른 컨텍스트 라우터의

@@ -23,8 +23,8 @@ import { createServer } from "../../../server.js";
  * 설정 저장 API(`save-stage-configs`), 합성 규칙 저장 API(`save-synthesis-rules`), 재화/카드
  * 지급 API(`grant-mail`) 검증을 다룬다. 다른 GM 조회 엔드포인트는 파라미터가 거의 없어
  * (마스터데이터 덤프/로그 조회) 검증 실패 경로 자체가 얇아 별도 테스트를 두지 않았다
- * (`17_GM_API.md` 참고). `GM_PLATFORM_API_KEY`가 `.env`에 설정돼 있으면 `X-API-Key`
- * 헤더로 실어 보낸다(설정 안 되어 있으면 `gmApiKeyAuth.ts`가 검증 자체를 건너뜀).
+ * (`17_GM_API.md` 참고). `GM_PLATFORM_API_KEY`가 `.env`에 없어도 돌아가도록
+ * 그때는 테스트용 키를 채워 `X-API-Key` 헤더로 실어 보낸다.
  * @author trisakion
  * @modified 2026-10-01 trisakion 재화/카드 지급(POST /gm/grant-mail) 테스트 추가
  */
@@ -37,6 +37,7 @@ const createdTemplateIds: string[] = [];
 const createdPlayerIds: string[] = [];
 
 before(async () => {
+  config.gmPlatformApiKey ||= "gm-e2e-test-key";
   const db = await connectMongo();
   await connectMongoLog();
   await connectRedis();
@@ -146,9 +147,9 @@ function buildDefBody(defId: string, override: Record<string, unknown> = {}) {
   };
 }
 
-async function post(path: string, body: unknown) {
+async function post(path: string, body: unknown, apiKey = config.gmPlatformApiKey) {
   const headers: Record<string, string> = { "Content-Type": "application/json" };
-  if (config.gmPlatformApiKey) headers["X-API-Key"] = config.gmPlatformApiKey;
+  if (apiKey) headers["X-API-Key"] = apiKey;
 
   const res = await fetch(`${baseUrl}${path}`, { method: "POST", headers, body: JSON.stringify(body) });
   return { status: res.status, json: await res.json() };
@@ -164,6 +165,30 @@ const saveStageCardDrops = (body: unknown) => post("/gm/save-stage-card-drops", 
 const saveStageConfigs = (body: unknown) => post("/gm/save-stage-configs", body);
 const saveSynthesisRules = (body: unknown) => post("/gm/save-synthesis-rules", body);
 const grantMail = (body: unknown) => post("/gm/grant-mail", body);
+
+test("X-API-Key가 없거나 틀리면 UNAUTHORIZED(10001)", async () => {
+  for (const apiKey of ["", "wrong-key", "x".repeat(config.gmPlatformApiKey!.length)]) {
+    const { status, json } = await post("/gm/get-grade-configs", {}, apiKey);
+    assert.equal(status, 401);
+    assert.equal(json.result, 10001);
+  }
+});
+
+test("서버에 GM_PLATFORM_API_KEY가 없으면 헤더와 무관하게 UNAUTHORIZED(10001)", async () => {
+  const original = config.gmPlatformApiKey;
+  try {
+    for (const unset of [undefined, ""]) {
+      config.gmPlatformApiKey = unset;
+      for (const apiKey of ["", "any-key"]) {
+        const { status, json } = await post("/gm/get-grade-configs", {}, apiKey);
+        assert.equal(status, 401);
+        assert.equal(json.result, 10001);
+      }
+    }
+  } finally {
+    config.gmPlatformApiKey = original;
+  }
+});
 
 test("신규 출석부 정의 저장 성공", async () => {
   const defId = nextDefId();

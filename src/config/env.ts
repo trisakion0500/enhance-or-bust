@@ -38,7 +38,7 @@ export const config = {
   inventorySlotCap: Number(process.env.INVENTORY_SLOT_CAP ?? 200),
   /** 전투 출전 스쿼드 최대 장수. */
   squadMaxSize: Number(process.env.SQUAD_MAX_SIZE ?? 5),
-  /** gm_platform이 이 프로젝트(api_base_url)를 호출할 때 실어 보내는 X-API-Key와 대조할 값. 미설정 시(로컬 개발용) 검증을 건너뛴다. */
+  /** gm_platform이 이 프로젝트(api_base_url)를 호출할 때 실어 보내는 X-API-Key와 대조할 값. 미설정 시 GM API를 전부 거부한다(401). */
   gmPlatformApiKey: process.env.GM_PLATFORM_API_KEY,
   /** coupon_platform 서버 주소(S2S 호출 대상, 예: http://localhost:3001). */
   couponPlatformBaseUrl: process.env.COUPON_PLATFORM_BASE_URL,
