@@ -1,80 +1,113 @@
 {
   "name": "enhance-or-bust-coupon",
-  "commit": "9c88667",
-  "generatedAt": "2026-09-28T00:00:00Z",
+  "commit": "e2677ff",
+  "generatedAt": "2026-12-17T00:00:00+09:00",
   "boundaries": [
     {
       "id": "coupon",
-      "label": "Coupon — 쿠폰 연동"
+      "label": "쿠폰(coupon_platform 연동)"
     },
     {
       "id": "bootstrap",
-      "label": "부트스트랩"
+      "label": "부트스트랩(프로세스/서버 조립/배치)"
     },
     {
       "id": "infra",
-      "label": "공용 인프라 · 외부 연동"
+      "label": "공용 인프라(shared-kernel/infra/env)"
     }
   ],
   "nodes": [
     {
-      "id": "idx",
-      "label": "index.ts (프로세스 부트스트랩)",
+      "id": "boot_index",
+      "label": "index.ts\n부팅·종료 시퀀스",
       "kind": "entrypoint",
       "boundary": "bootstrap",
       "evidence": {
         "file": "src/index.ts",
-        "lineStart": 1,
-        "lineEnd": 79
+        "lineStart": 39,
+        "lineEnd": 99
       }
     },
     {
-      "id": "srv",
-      "label": "server.ts (createServer, 라우트 조립)",
+      "id": "boot_server",
+      "label": "createServer()\nExpress 조립(json 5mb)",
       "kind": "entrypoint",
       "boundary": "bootstrap",
       "evidence": {
         "file": "src/server.ts",
-        "lineStart": 33,
-        "lineEnd": 67
+        "lineStart": 36,
+        "lineEnd": 73
       }
     },
     {
-      "id": "infra-mongo",
-      "label": "MongoDB 앱 DB 클라이언트",
+      "id": "cron_coupon",
+      "label": "크론: 쿠폰 confirm 재처리",
+      "kind": "other",
+      "boundary": "bootstrap",
+      "evidence": {
+        "file": "src/index.ts",
+        "lineStart": 76,
+        "lineEnd": 81
+      }
+    },
+    {
+      "id": "infra_mongo",
+      "label": "MongoDB 메인 DB\nmongo.ts(isMongoHealthy)",
       "kind": "infra",
       "boundary": "infra",
       "evidence": {
         "file": "src/infra/mongo.ts",
         "lineStart": 14,
-        "lineEnd": 56
+        "lineEnd": 59
       }
     },
     {
-      "id": "infra-auditlog",
-      "label": "writeAuditLog 공용 헬퍼",
+      "id": "infra_logger",
+      "label": "log4js 로거\n(SIGHUP 재로드)",
       "kind": "infra",
       "boundary": "infra",
       "evidence": {
-        "file": "src/shared-kernel/auditLog.ts",
-        "lineStart": 8,
-        "lineEnd": 32
+        "file": "src/infra/logger.ts",
+        "lineStart": 32,
+        "lineEnd": 71
       }
     },
     {
-      "id": "ext-couponplatform",
-      "label": "coupon_platform S2S API(reserve/confirm)",
-      "kind": "external",
+      "id": "sk_requireAuth",
+      "label": "requireAuth\n세션 쿠키 인증",
+      "kind": "other",
       "boundary": "infra",
       "evidence": {
-        "file": "src/contexts/coupon/infrastructure/couponS2sClient.ts",
-        "lineStart": 1,
-        "lineEnd": 43
+        "file": "src/shared-kernel/sessionAuth.ts",
+        "lineStart": 18,
+        "lineEnd": 27
       }
     },
     {
-      "id": "cp-route",
-      "label": "couponRoutes(POST /coupon/redeem)",
+      "id": "sk_auditLog",
+      "label": "writeAuditLog()\n감사/통계 로그",
+      "kind": "service",
+      "boundary": "infra",
+      "evidence": {
+        "file": "src/shared-kernel/auditLog.ts",
+        "lineStart": 40,
+        "lineEnd": 49
+      }
+    },
+    {
+      "id": "env_coupon",
+      "label": "env: COUPON_PLATFORM_BASE_URL / _API_KEY / _API_SECRET / COUPON_CONFIRM_RETRY_DELAYS_MS",
+      "kind": "env",
+      "boundary": "infra",
+      "evidence": {
+        "file": "src/config/env.ts",
+        "lineStart": 43,
+        "lineEnd": 52
+      }
+    },
+    {
+      "id": "cp_routes",
+      "label": "couponRoutes\nPOST /coupon/redeem",
       "kind": "route",
       "boundary": "coupon",
       "evidence": {
@@ -84,8 +117,8 @@
       }
     },
     {
-      "id": "cp-service",
-      "label": "couponService(redeemCoupon/reconcileUnconfirmedCoupons)",
+      "id": "cp_service",
+      "label": "couponService\nredeemCoupon / reconcileUnconfirmedCoupons",
       "kind": "service",
       "boundary": "coupon",
       "evidence": {
@@ -95,54 +128,109 @@
       }
     },
     {
-      "id": "cp-repo",
-      "label": "couponRedemptionStore(player_coupon, reserve→mail→confirm 상태 기록)",
+      "id": "cp_client",
+      "label": "CouponS2sClient\nreserve / confirm(HMAC 서명)",
+      "kind": "other",
+      "boundary": "coupon",
+      "evidence": {
+        "file": "src/contexts/coupon/infrastructure/couponS2sClient.ts",
+        "lineStart": 71,
+        "lineEnd": 156
+      }
+    },
+    {
+      "id": "cp_store",
+      "label": "couponRedemptionStore\nplayer_coupon",
       "kind": "repository",
       "boundary": "coupon",
       "evidence": {
         "file": "src/contexts/coupon/infrastructure/couponRedemptionStore.ts",
-        "lineStart": 11,
-        "lineEnd": 28
+        "lineStart": 46,
+        "lineEnd": 94
+      }
+    },
+    {
+      "id": "ext_coupon",
+      "label": "coupon_platform\nS2S /v1/coupons/{code}/reserve|confirm",
+      "kind": "external",
+      "boundary": "coupon",
+      "evidence": {
+        "file": "src/contexts/coupon/infrastructure/couponS2sClient.ts",
+        "lineStart": 83,
+        "lineEnd": 143
       }
     }
   ],
   "edges": [
     {
-      "from": "idx",
-      "to": "cp-repo",
-      "label": "ensureCouponRedemptionIndexes(db)"
+      "from": "boot_index",
+      "to": "cp_store",
+      "label": "ensureCouponRedemptionIndexes()"
     },
     {
-      "from": "idx",
-      "to": "cp-service",
-      "label": "cron(매일 새벽4시) reconcileUnconfirmedCoupons"
+      "from": "cron_coupon",
+      "to": "cp_service",
+      "label": "reconcileUnconfirmedCoupons()"
     },
     {
-      "from": "srv",
-      "to": "cp-route",
-      "label": "app.use"
+      "from": "boot_server",
+      "to": "cp_routes",
+      "label": "mount"
     },
     {
-      "from": "cp-route",
-      "to": "cp-service"
+      "from": "cp_routes",
+      "to": "sk_requireAuth",
+      "label": "router.use"
     },
     {
-      "from": "cp-service",
-      "to": "ext-couponplatform",
-      "label": "reserve/confirm"
+      "from": "cp_routes",
+      "to": "cp_client",
+      "label": "createCouponS2sClient()"
     },
     {
-      "from": "cp-service",
-      "to": "cp-repo",
+      "from": "cp_routes",
+      "to": "cp_service",
+      "label": "redeemCoupon()"
+    },
+    {
+      "from": "cp_service",
+      "to": "cp_client",
+      "label": "reserve()/confirm()"
+    },
+    {
+      "from": "cp_service",
+      "to": "cp_store",
       "label": "recordReserved/markMailGranted/markConfirmed"
     },
     {
-      "from": "cp-service",
-      "to": "infra-auditlog"
+      "from": "cp_service",
+      "to": "sk_auditLog",
+      "label": "log_coupon"
     },
     {
-      "from": "cp-repo",
-      "to": "infra-mongo"
+      "from": "cp_service",
+      "to": "infra_logger",
+      "label": "confirm 실패/재처리"
+    },
+    {
+      "from": "cp_service",
+      "to": "env_coupon",
+      "label": "confirm 재시도 간격"
+    },
+    {
+      "from": "cp_client",
+      "to": "ext_coupon",
+      "label": "fetch(HMAC-SHA256)"
+    },
+    {
+      "from": "cp_client",
+      "to": "env_coupon",
+      "label": "config"
+    },
+    {
+      "from": "cp_store",
+      "to": "infra_mongo",
+      "label": "player_coupon"
     }
   ]
 }

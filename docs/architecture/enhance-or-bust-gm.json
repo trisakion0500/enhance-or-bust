@@ -1,113 +1,255 @@
 {
   "name": "enhance-or-bust-gm",
-  "commit": "9c88667",
-  "generatedAt": "2026-09-28T00:00:00Z",
+  "commit": "e2677ff",
+  "generatedAt": "2026-12-17T00:00:00+09:00",
   "boundaries": [
     {
       "id": "gm",
-      "label": "GM — 운영툴 연동"
+      "label": "GM 운영(gm_platform 연동)"
     },
     {
       "id": "bootstrap",
-      "label": "부트스트랩"
+      "label": "부트스트랩(프로세스/서버 조립/배치)"
     },
     {
       "id": "infra",
-      "label": "공용 인프라 · 외부 연동"
+      "label": "공용 인프라(shared-kernel/infra/env)"
     }
   ],
   "nodes": [
     {
-      "id": "srv",
-      "label": "server.ts (createServer, 라우트 조립)",
+      "id": "boot_server",
+      "label": "createServer()\nExpress 조립(json 5mb)",
       "kind": "entrypoint",
       "boundary": "bootstrap",
       "evidence": {
         "file": "src/server.ts",
-        "lineStart": 33,
-        "lineEnd": 67
+        "lineStart": 36,
+        "lineEnd": 73
       }
     },
     {
-      "id": "infra-mongolog",
-      "label": "MongoDB 로그 DB 클라이언트",
+      "id": "infra_mongo",
+      "label": "MongoDB 메인 DB\nmongo.ts(isMongoHealthy)",
+      "kind": "infra",
+      "boundary": "infra",
+      "evidence": {
+        "file": "src/infra/mongo.ts",
+        "lineStart": 14,
+        "lineEnd": 59
+      }
+    },
+    {
+      "id": "infra_mongoLog",
+      "label": "MongoDB 로그 DB\nmongoLog.ts",
       "kind": "infra",
       "boundary": "infra",
       "evidence": {
         "file": "src/infra/mongoLog.ts",
         "lineStart": 15,
-        "lineEnd": 41
+        "lineEnd": 53
       }
     },
     {
-      "id": "infra-masterdata-cache",
-      "label": "마스터데이터 캐시 싱글톤",
-      "kind": "infra",
+      "id": "sk_gmApiKeyAuth",
+      "label": "gmApiKeyAuth\nX-API-Key(키 미설정 시 401)",
+      "kind": "other",
+      "boundary": "infra",
+      "evidence": {
+        "file": "src/shared-kernel/gmApiKeyAuth.ts",
+        "lineStart": 18,
+        "lineEnd": 29
+      }
+    },
+    {
+      "id": "sk_masterDataCache",
+      "label": "masterDataCache\n마스터데이터 싱글톤 캐시",
+      "kind": "service",
       "boundary": "infra",
       "evidence": {
         "file": "src/shared-kernel/masterData/masterDataCache.ts",
-        "lineStart": 36,
-        "lineEnd": 295
+        "lineStart": 40,
+        "lineEnd": 387
       }
     },
     {
-      "id": "ext-gmplatform",
-      "label": "gm_platform(운영 콘솔, X-API-Key로 호출)",
-      "kind": "external",
+      "id": "sk_masterDataVersion",
+      "label": "bumpMasterDataVersion()",
+      "kind": "service",
       "boundary": "infra",
       "evidence": {
-        "file": "src/contexts/gm/routes/gmRoutes.ts",
-        "lineStart": 172,
-        "lineEnd": 190
+        "file": "src/shared-kernel/masterData/masterDataVersion.ts",
+        "lineStart": 14,
+        "lineEnd": 16
       }
     },
     {
-      "id": "gm-route",
-      "label": "gmRoutes(/gm/*, X-API-Key 인증, POST 전용 21개 엔드포인트)",
+      "id": "ext_gm",
+      "label": "gm_platform\n(POST {api_base_url}{endpoint})",
+      "kind": "external",
+      "boundary": "gm",
+      "evidence": {
+        "file": "src/contexts/gm/routes/gmRoutes.ts",
+        "lineStart": 563,
+        "lineEnd": 571
+      }
+    },
+    {
+      "id": "gm_routes_player",
+      "label": "GM 플레이어/지급\n/gm/get-player, get-player-cards, grant-mail",
       "kind": "route",
       "boundary": "gm",
       "evidence": {
         "file": "src/contexts/gm/routes/gmRoutes.ts",
-        "lineStart": 191,
-        "lineEnd": 306
+        "lineStart": 595,
+        "lineEnd": 624
       }
     },
     {
-      "id": "gm-service",
-      "label": "gmService(플레이어/시드데이터/감사로그/출석부 조회·저장)",
+      "id": "gm_routes_master",
+      "label": "GM 마스터데이터 조회/저장\n/gm/get-*·save-* (카드·등급·강화·합성·스테이지·드랍·랜덤박스 4종)",
+      "kind": "route",
+      "boundary": "gm",
+      "evidence": {
+        "file": "src/contexts/gm/routes/gmRoutes.ts",
+        "lineStart": 626,
+        "lineEnd": 715
+      }
+    },
+    {
+      "id": "gm_routes_attendance",
+      "label": "GM 출석부\n/gm/get-attendance-*, save-attendance-*",
+      "kind": "route",
+      "boundary": "gm",
+      "evidence": {
+        "file": "src/contexts/gm/routes/gmRoutes.ts",
+        "lineStart": 717,
+        "lineEnd": 745
+      }
+    },
+    {
+      "id": "gm_routes_logs",
+      "label": "GM 감사 로그 조회 6종\n/gm/get-*-logs",
+      "kind": "route",
+      "boundary": "gm",
+      "evidence": {
+        "file": "src/contexts/gm/routes/gmRoutes.ts",
+        "lineStart": 747,
+        "lineEnd": 776
+      }
+    },
+    {
+      "id": "gm_service",
+      "label": "gmService\n조회·검증·저장·지급·로그 조회",
       "kind": "service",
       "boundary": "gm",
       "evidence": {
         "file": "src/contexts/gm/application/gmService.ts",
-        "lineStart": 74,
-        "lineEnd": 554
+        "lineStart": 86,
+        "lineEnd": 1161
       }
     }
   ],
   "edges": [
     {
-      "from": "srv",
-      "to": "gm-route",
-      "label": "app.use"
+      "from": "boot_server",
+      "to": "gm_routes_player",
+      "label": "mount(세션 라우터보다 먼저)"
     },
     {
-      "from": "gm-route",
-      "to": "gm-service"
+      "from": "boot_server",
+      "to": "gm_routes_master",
+      "label": "mount"
     },
     {
-      "from": "gm-service",
-      "to": "infra-masterdata-cache",
-      "label": "시드데이터 9종 조회"
+      "from": "boot_server",
+      "to": "gm_routes_attendance",
+      "label": "mount"
     },
     {
-      "from": "gm-service",
-      "to": "infra-mongolog",
-      "label": "get*LogsForGm(로그 DB 직접 조회)"
+      "from": "boot_server",
+      "to": "gm_routes_logs",
+      "label": "mount"
     },
     {
-      "from": "ext-gmplatform",
-      "to": "gm-route",
-      "label": "X-API-Key로 POST /gm/* 호출"
+      "from": "ext_gm",
+      "to": "gm_routes_player",
+      "label": "POST(X-API-Key)"
+    },
+    {
+      "from": "ext_gm",
+      "to": "gm_routes_master",
+      "label": "POST(X-API-Key)"
+    },
+    {
+      "from": "ext_gm",
+      "to": "gm_routes_attendance",
+      "label": "POST(X-API-Key)"
+    },
+    {
+      "from": "ext_gm",
+      "to": "gm_routes_logs",
+      "label": "POST(X-API-Key)"
+    },
+    {
+      "from": "gm_routes_player",
+      "to": "sk_gmApiKeyAuth",
+      "label": "라우트별 적용"
+    },
+    {
+      "from": "gm_routes_master",
+      "to": "sk_gmApiKeyAuth",
+      "label": "라우트별 적용"
+    },
+    {
+      "from": "gm_routes_attendance",
+      "to": "sk_gmApiKeyAuth",
+      "label": "라우트별 적용"
+    },
+    {
+      "from": "gm_routes_logs",
+      "to": "sk_gmApiKeyAuth",
+      "label": "라우트별 적용"
+    },
+    {
+      "from": "gm_routes_player",
+      "to": "gm_service",
+      "label": "조회/grant-mail"
+    },
+    {
+      "from": "gm_routes_master",
+      "to": "gm_service",
+      "label": "get-*/save-*"
+    },
+    {
+      "from": "gm_routes_attendance",
+      "to": "gm_service",
+      "label": "출석부 조회/저장"
+    },
+    {
+      "from": "gm_routes_logs",
+      "to": "gm_service",
+      "label": "로그 조회"
+    },
+    {
+      "from": "gm_service",
+      "to": "sk_masterDataCache",
+      "label": "캐시 조회"
+    },
+    {
+      "from": "gm_service",
+      "to": "sk_masterDataVersion",
+      "label": "저장 후 버전 bump"
+    },
+    {
+      "from": "gm_service",
+      "to": "infra_mongo",
+      "label": "master_* 저장/참조 검사"
+    },
+    {
+      "from": "gm_service",
+      "to": "infra_mongoLog",
+      "label": "감사 로그 조회"
     }
   ]
 }

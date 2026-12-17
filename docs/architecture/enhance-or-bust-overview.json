@@ -1,7 +1,7 @@
 {
   "name": "enhance-or-bust-overview",
-  "commit": "9c88667",
-  "generatedAt": "2026-09-28T00:00:00Z",
+  "commit": "e2677ff",
+  "generatedAt": "2026-12-17T00:00:00+09:00",
   "boundaries": [
     {
       "id": "features",
@@ -15,7 +15,7 @@
   "nodes": [
     {
       "id": "ctx_bootstrap",
-      "label": "부트스트랩",
+      "label": "부트스트랩(프로세스/서버 조립/배치)",
       "kind": "context",
       "boundary": "support",
       "evidence": {
@@ -24,7 +24,7 @@
     },
     {
       "id": "ctx_infra",
-      "label": "공용 인프라 · 외부 연동",
+      "label": "공용 인프라(shared-kernel/infra/env)",
       "kind": "context",
       "boundary": "support",
       "evidence": {
@@ -33,7 +33,7 @@
     },
     {
       "id": "ctx_auth",
-      "label": "Auth — 인증",
+      "label": "인증(Auth)",
       "kind": "context",
       "boundary": "features",
       "evidence": {
@@ -42,7 +42,7 @@
     },
     {
       "id": "ctx_player",
-      "label": "Player — Inventory/Progression/Economy",
+      "label": "플레이어(Player 애그리게잇)",
       "kind": "context",
       "boundary": "features",
       "evidence": {
@@ -51,7 +51,7 @@
     },
     {
       "id": "ctx_enhancement",
-      "label": "Enhancement — 강화",
+      "label": "강화(Enhancement)",
       "kind": "context",
       "boundary": "features",
       "evidence": {
@@ -60,7 +60,16 @@
     },
     {
       "id": "ctx_synthesis",
-      "label": "Synthesis — 합성",
+      "label": "합성(Synthesis)",
+      "kind": "context",
+      "boundary": "features",
+      "evidence": {
+        "file": "docs/architecture/enhance-or-bust.json"
+      }
+    },
+    {
+      "id": "ctx_randomBox",
+      "label": "랜덤박스(RandomBox)",
       "kind": "context",
       "boundary": "features",
       "evidence": {
@@ -69,7 +78,7 @@
     },
     {
       "id": "ctx_battleStage",
-      "label": "Battle-Stage — 전투 판정",
+      "label": "전투-스테이지(Battle-Stage)",
       "kind": "context",
       "boundary": "features",
       "evidence": {
@@ -78,7 +87,7 @@
     },
     {
       "id": "ctx_mailbox",
-      "label": "Mailbox — 우편",
+      "label": "우편(Mailbox)",
       "kind": "context",
       "boundary": "features",
       "evidence": {
@@ -87,7 +96,7 @@
     },
     {
       "id": "ctx_coupon",
-      "label": "Coupon — 쿠폰 연동",
+      "label": "쿠폰(coupon_platform 연동)",
       "kind": "context",
       "boundary": "features",
       "evidence": {
@@ -96,7 +105,7 @@
     },
     {
       "id": "ctx_attendance",
-      "label": "Attendance — 출석보상",
+      "label": "출석부(Attendance)",
       "kind": "context",
       "boundary": "features",
       "evidence": {
@@ -105,7 +114,7 @@
     },
     {
       "id": "ctx_gm",
-      "label": "GM — 운영툴 연동",
+      "label": "GM 운영(gm_platform 연동)",
       "kind": "context",
       "boundary": "features",
       "evidence": {
@@ -117,7 +126,7 @@
     {
       "from": "ctx_bootstrap",
       "to": "ctx_infra",
-      "label": "7개 연결"
+      "label": "11개 연결"
     },
     {
       "from": "ctx_bootstrap",
@@ -147,7 +156,7 @@
     {
       "from": "ctx_bootstrap",
       "to": "ctx_gm",
-      "label": "1개 연결"
+      "label": "4개 연결"
     },
     {
       "from": "ctx_bootstrap",
@@ -161,7 +170,22 @@
     },
     {
       "from": "ctx_bootstrap",
+      "to": "ctx_randomBox",
+      "label": "1개 연결"
+    },
+    {
+      "from": "ctx_bootstrap",
       "to": "ctx_battleStage",
+      "label": "1개 연결"
+    },
+    {
+      "from": "ctx_infra",
+      "to": "ctx_auth",
+      "label": "1개 연결"
+    },
+    {
+      "from": "ctx_infra",
+      "to": "ctx_player",
       "label": "1개 연결"
     },
     {
@@ -177,7 +201,7 @@
     {
       "from": "ctx_player",
       "to": "ctx_infra",
-      "label": "2개 연결"
+      "label": "4개 연결"
     },
     {
       "from": "ctx_player",
@@ -187,47 +211,42 @@
     {
       "from": "ctx_enhancement",
       "to": "ctx_infra",
-      "label": "3개 연결"
-    },
-    {
-      "from": "ctx_enhancement",
-      "to": "ctx_player",
-      "label": "2개 연결"
+      "label": "4개 연결"
     },
     {
       "from": "ctx_synthesis",
       "to": "ctx_infra",
-      "label": "3개 연결"
+      "label": "4개 연결"
     },
     {
-      "from": "ctx_synthesis",
-      "to": "ctx_player",
-      "label": "2개 연결"
+      "from": "ctx_randomBox",
+      "to": "ctx_infra",
+      "label": "5개 연결"
     },
     {
       "from": "ctx_battleStage",
       "to": "ctx_infra",
-      "label": "3개 연결"
+      "label": "5개 연결"
     },
     {
       "from": "ctx_battleStage",
       "to": "ctx_mailbox",
-      "label": "2개 연결"
-    },
-    {
-      "from": "ctx_battleStage",
-      "to": "ctx_player",
       "label": "2개 연결"
     },
     {
       "from": "ctx_mailbox",
       "to": "ctx_infra",
-      "label": "3개 연결"
+      "label": "7개 연결"
+    },
+    {
+      "from": "ctx_mailbox",
+      "to": "ctx_randomBox",
+      "label": "1개 연결"
     },
     {
       "from": "ctx_coupon",
       "to": "ctx_infra",
-      "label": "3개 연결"
+      "label": "6개 연결"
     },
     {
       "from": "ctx_coupon",
@@ -236,13 +255,23 @@
     },
     {
       "from": "ctx_attendance",
-      "to": "ctx_mailbox",
-      "label": "1개 연결"
+      "to": "ctx_infra",
+      "label": "6개 연결"
     },
     {
       "from": "ctx_attendance",
+      "to": "ctx_mailbox",
+      "label": "2개 연결"
+    },
+    {
+      "from": "ctx_attendance",
+      "to": "ctx_player",
+      "label": "1개 연결"
+    },
+    {
+      "from": "ctx_gm",
       "to": "ctx_infra",
-      "label": "3개 연결"
+      "label": "8개 연결"
     },
     {
       "from": "ctx_gm",
@@ -251,17 +280,12 @@
     },
     {
       "from": "ctx_gm",
-      "to": "ctx_infra",
-      "label": "2개 연결"
+      "to": "ctx_mailbox",
+      "label": "1개 연결"
     },
     {
       "from": "ctx_gm",
       "to": "ctx_attendance",
-      "label": "1개 연결"
-    },
-    {
-      "from": "ctx_infra",
-      "to": "ctx_gm",
       "label": "1개 연결"
     }
   ]

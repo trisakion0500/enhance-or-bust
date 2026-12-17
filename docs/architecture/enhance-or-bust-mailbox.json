@@ -1,69 +1,124 @@
 {
   "name": "enhance-or-bust-mailbox",
-  "commit": "9c88667",
-  "generatedAt": "2026-09-28T00:00:00Z",
+  "commit": "e2677ff",
+  "generatedAt": "2026-12-17T00:00:00+09:00",
   "boundaries": [
     {
       "id": "mailbox",
-      "label": "Mailbox — 우편"
+      "label": "우편(Mailbox)"
     },
     {
       "id": "bootstrap",
-      "label": "부트스트랩"
+      "label": "부트스트랩(프로세스/서버 조립/배치)"
     },
     {
       "id": "infra",
-      "label": "공용 인프라 · 외부 연동"
+      "label": "공용 인프라(shared-kernel/infra/env)"
     }
   ],
   "nodes": [
     {
-      "id": "idx",
-      "label": "index.ts (프로세스 부트스트랩)",
+      "id": "boot_index",
+      "label": "index.ts\n부팅·종료 시퀀스",
       "kind": "entrypoint",
       "boundary": "bootstrap",
       "evidence": {
         "file": "src/index.ts",
-        "lineStart": 1,
-        "lineEnd": 79
+        "lineStart": 39,
+        "lineEnd": 99
       }
     },
     {
-      "id": "srv",
-      "label": "server.ts (createServer, 라우트 조립)",
+      "id": "boot_server",
+      "label": "createServer()\nExpress 조립(json 5mb)",
       "kind": "entrypoint",
       "boundary": "bootstrap",
       "evidence": {
         "file": "src/server.ts",
-        "lineStart": 33,
-        "lineEnd": 67
+        "lineStart": 36,
+        "lineEnd": 73
       }
     },
     {
-      "id": "infra-mongo",
-      "label": "MongoDB 앱 DB 클라이언트",
+      "id": "cron_mailbox",
+      "label": "크론: 만료 우편 정리",
+      "kind": "other",
+      "boundary": "bootstrap",
+      "evidence": {
+        "file": "src/index.ts",
+        "lineStart": 70,
+        "lineEnd": 74
+      }
+    },
+    {
+      "id": "infra_mongo",
+      "label": "MongoDB 메인 DB\nmongo.ts(isMongoHealthy)",
       "kind": "infra",
       "boundary": "infra",
       "evidence": {
         "file": "src/infra/mongo.ts",
         "lineStart": 14,
-        "lineEnd": 56
+        "lineEnd": 59
       }
     },
     {
-      "id": "infra-auditlog",
-      "label": "writeAuditLog 공용 헬퍼",
+      "id": "infra_logger",
+      "label": "log4js 로거\n(SIGHUP 재로드)",
       "kind": "infra",
       "boundary": "infra",
       "evidence": {
-        "file": "src/shared-kernel/auditLog.ts",
-        "lineStart": 8,
-        "lineEnd": 32
+        "file": "src/infra/logger.ts",
+        "lineStart": 32,
+        "lineEnd": 71
       }
     },
     {
-      "id": "mb-route",
-      "label": "mailboxRoutes(/mailbox/*)",
+      "id": "sk_requireAuth",
+      "label": "requireAuth\n세션 쿠키 인증",
+      "kind": "other",
+      "boundary": "infra",
+      "evidence": {
+        "file": "src/shared-kernel/sessionAuth.ts",
+        "lineStart": 18,
+        "lineEnd": 27
+      }
+    },
+    {
+      "id": "sk_auditLog",
+      "label": "writeAuditLog()\n감사/통계 로그",
+      "kind": "service",
+      "boundary": "infra",
+      "evidence": {
+        "file": "src/shared-kernel/auditLog.ts",
+        "lineStart": 40,
+        "lineEnd": 49
+      }
+    },
+    {
+      "id": "sk_batchRunGuard",
+      "label": "tryClaimBatchRun()\n배치 중복실행 방지",
+      "kind": "service",
+      "boundary": "infra",
+      "evidence": {
+        "file": "src/shared-kernel/batchRunGuard.ts",
+        "lineStart": 23,
+        "lineEnd": 31
+      }
+    },
+    {
+      "id": "env_app",
+      "label": "env: SESSION_TTL_SEC / INVENTORY_SLOT_CAP / SQUAD_MAX_SIZE",
+      "kind": "env",
+      "boundary": "infra",
+      "evidence": {
+        "file": "src/config/env.ts",
+        "lineStart": 32,
+        "lineEnd": 40
+      }
+    },
+    {
+      "id": "mb_routes",
+      "label": "mailboxRoutes\nGET /mailbox, POST /mailbox/:mailId/claim,\nDELETE /mailbox/:mailId",
       "kind": "route",
       "boundary": "mailbox",
       "evidence": {
@@ -73,19 +128,30 @@
       }
     },
     {
-      "id": "mb-service",
-      "label": "mailboxService(sendMail/claimMail/deleteMail/listMails)",
+      "id": "mb_service",
+      "label": "mailboxService\nsendMail / listMails / claimMail / deleteMail",
       "kind": "service",
       "boundary": "mailbox",
       "evidence": {
         "file": "src/contexts/mailbox/application/mailboxService.ts",
-        "lineStart": 31,
-        "lineEnd": 100
+        "lineStart": 37,
+        "lineEnd": 112
       }
     },
     {
-      "id": "mb-cleanup",
-      "label": "mailboxCleanupService.runMailboxCleanupJob(월간 배치)",
+      "id": "mb_repo",
+      "label": "MongoMailboxRepository\n(수령 시 멀티도큐먼트 트랜잭션)",
+      "kind": "repository",
+      "boundary": "mailbox",
+      "evidence": {
+        "file": "src/contexts/mailbox/infrastructure/mongoMailboxRepository.ts",
+        "lineStart": 36,
+        "lineEnd": 163
+      }
+    },
+    {
+      "id": "mb_cleanup",
+      "label": "runMailboxCleanupJob()\n만료 우편 정리 배치",
       "kind": "service",
       "boundary": "mailbox",
       "evidence": {
@@ -95,84 +161,81 @@
       }
     },
     {
-      "id": "mb-repo",
-      "label": "MongoMailboxRepository(claim은 멀티도큐먼트 트랜잭션)",
-      "kind": "repository",
-      "boundary": "mailbox",
-      "evidence": {
-        "file": "src/contexts/mailbox/infrastructure/mongoMailboxRepository.ts",
-        "lineStart": 35,
-        "lineEnd": 40
-      }
-    },
-    {
-      "id": "mb-mail",
-      "label": "Mail 값객체",
-      "kind": "other",
-      "boundary": "mailbox",
-      "evidence": {
-        "file": "src/contexts/mailbox/domain/mail.ts",
-        "lineStart": 8,
-        "lineEnd": 31
-      }
-    },
-    {
-      "id": "mb-mailcontent",
-      "label": "MAIL_CONTENTS 레지스트리(발송 트리거별 제목/만료일)",
+      "id": "mb_content",
+      "label": "MAIL_CONTENTS\n트리거별 제목/만료",
       "kind": "other",
       "boundary": "mailbox",
       "evidence": {
         "file": "src/contexts/mailbox/domain/mailContent.ts",
-        "lineStart": 8,
-        "lineEnd": 24
+        "lineStart": 24
       }
     }
   ],
   "edges": [
     {
-      "from": "idx",
-      "to": "mb-repo",
-      "label": "new MongoMailboxRepository(db)"
+      "from": "boot_index",
+      "to": "mb_repo",
+      "label": "ensureIndexes()"
     },
     {
-      "from": "idx",
-      "to": "mb-cleanup",
-      "label": "cron(매월 1일)"
+      "from": "cron_mailbox",
+      "to": "mb_cleanup",
+      "label": "runMailboxCleanupJob()"
     },
     {
-      "from": "srv",
-      "to": "mb-route",
-      "label": "app.use"
+      "from": "boot_server",
+      "to": "mb_routes",
+      "label": "mount"
     },
     {
-      "from": "mb-route",
-      "to": "mb-service"
+      "from": "mb_routes",
+      "to": "sk_requireAuth",
+      "label": "router.use"
     },
     {
-      "from": "mb-service",
-      "to": "mb-repo"
+      "from": "mb_routes",
+      "to": "mb_service",
+      "label": "목록/수령/삭제"
     },
     {
-      "from": "mb-service",
-      "to": "infra-auditlog"
+      "from": "mb_service",
+      "to": "mb_repo",
+      "label": "insertMail/claimMail/deleteMail"
     },
     {
-      "from": "mb-service",
-      "to": "mb-mail",
-      "label": "new Mail(...)"
+      "from": "mb_service",
+      "to": "sk_auditLog",
+      "label": "log_mailbox"
     },
     {
-      "from": "mb-cleanup",
-      "to": "mb-repo",
-      "label": "deleteExpiredBefore"
+      "from": "mb_repo",
+      "to": "infra_mongo",
+      "label": "player_mailbox + player 트랜잭션"
     },
     {
-      "from": "mb-cleanup",
-      "to": "infra-auditlog"
+      "from": "mb_repo",
+      "to": "env_app",
+      "label": "INVENTORY_SLOT_CAP"
     },
     {
-      "from": "mb-repo",
-      "to": "infra-mongo"
+      "from": "mb_cleanup",
+      "to": "sk_batchRunGuard",
+      "label": "tryClaimBatchRun()"
+    },
+    {
+      "from": "mb_cleanup",
+      "to": "mb_repo",
+      "label": "deleteExpiredBefore()"
+    },
+    {
+      "from": "mb_cleanup",
+      "to": "sk_auditLog",
+      "label": "cleanupBatch(SYSTEM)"
+    },
+    {
+      "from": "mb_cleanup",
+      "to": "infra_logger",
+      "label": "배치 결과"
     }
   ]
 }

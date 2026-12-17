@@ -1,59 +1,59 @@
 {
   "name": "enhance-or-bust-battleStage",
-  "commit": "9c88667",
-  "generatedAt": "2026-09-28T00:00:00Z",
+  "commit": "e2677ff",
+  "generatedAt": "2026-12-17T00:00:00+09:00",
   "boundaries": [
     {
       "id": "battleStage",
-      "label": "Battle-Stage — 전투 판정"
+      "label": "전투-스테이지(Battle-Stage)"
     },
     {
       "id": "bootstrap",
-      "label": "부트스트랩"
+      "label": "부트스트랩(프로세스/서버 조립/배치)"
     },
     {
       "id": "infra",
-      "label": "공용 인프라 · 외부 연동"
+      "label": "공용 인프라(shared-kernel/infra/env)"
     }
   ],
   "nodes": [
     {
-      "id": "srv",
-      "label": "server.ts (createServer, 라우트 조립)",
+      "id": "boot_server",
+      "label": "createServer()\nExpress 조립(json 5mb)",
       "kind": "entrypoint",
       "boundary": "bootstrap",
       "evidence": {
         "file": "src/server.ts",
-        "lineStart": 33,
-        "lineEnd": 67
+        "lineStart": 36,
+        "lineEnd": 73
       }
     },
     {
-      "id": "infra-masterdata-cache",
-      "label": "마스터데이터 캐시 싱글톤",
-      "kind": "infra",
+      "id": "sk_requireAuth",
+      "label": "requireAuth\n세션 쿠키 인증",
+      "kind": "other",
       "boundary": "infra",
       "evidence": {
-        "file": "src/shared-kernel/masterData/masterDataCache.ts",
-        "lineStart": 36,
-        "lineEnd": 295
+        "file": "src/shared-kernel/sessionAuth.ts",
+        "lineStart": 18,
+        "lineEnd": 27
       }
     },
     {
-      "id": "infra-auditlog",
-      "label": "writeAuditLog 공용 헬퍼",
-      "kind": "infra",
+      "id": "sk_auditLog",
+      "label": "writeAuditLog()\n감사/통계 로그",
+      "kind": "service",
       "boundary": "infra",
       "evidence": {
         "file": "src/shared-kernel/auditLog.ts",
-        "lineStart": 8,
-        "lineEnd": 32
+        "lineStart": 40,
+        "lineEnd": 49
       }
     },
     {
-      "id": "infra-optimistic-retry",
-      "label": "withOptimisticRetry(재조회·저장·재시도 공용 루프)",
-      "kind": "infra",
+      "id": "sk_optimistic",
+      "label": "withOptimisticRetry()\n낙관적 락 재시도",
+      "kind": "service",
       "boundary": "infra",
       "evidence": {
         "file": "src/shared-kernel/optimisticPlayerWrite.ts",
@@ -62,8 +62,30 @@
       }
     },
     {
-      "id": "bs-route",
-      "label": "battleStageRoutes(POST /battle-stage/:stageId/clear)",
+      "id": "sk_masterDataCache",
+      "label": "masterDataCache\n마스터데이터 싱글톤 캐시",
+      "kind": "service",
+      "boundary": "infra",
+      "evidence": {
+        "file": "src/shared-kernel/masterData/masterDataCache.ts",
+        "lineStart": 40,
+        "lineEnd": 387
+      }
+    },
+    {
+      "id": "env_app",
+      "label": "env: SESSION_TTL_SEC / INVENTORY_SLOT_CAP / SQUAD_MAX_SIZE",
+      "kind": "env",
+      "boundary": "infra",
+      "evidence": {
+        "file": "src/config/env.ts",
+        "lineStart": 32,
+        "lineEnd": 40
+      }
+    },
+    {
+      "id": "bs_routes",
+      "label": "battleStageRoutes\nPOST /battle-stage/:stageId/clear",
       "kind": "route",
       "boundary": "battleStage",
       "evidence": {
@@ -73,8 +95,8 @@
       }
     },
     {
-      "id": "bs-service",
-      "label": "battleStageService.clearStage",
+      "id": "bs_service",
+      "label": "clearStage()",
       "kind": "service",
       "boundary": "battleStage",
       "evidence": {
@@ -84,61 +106,86 @@
       }
     },
     {
-      "id": "bs-simulator",
-      "label": "battleSimulator.simulateBattle(서버 권위 판정)",
+      "id": "bs_sim",
+      "label": "simulateBattle()\n라운드제 시뮬레이션",
       "kind": "other",
       "boundary": "battleStage",
       "evidence": {
         "file": "src/contexts/battleStage/domain/battleSimulator.ts",
-        "lineStart": 10,
-        "lineEnd": 72
+        "lineStart": 72
       }
     },
     {
-      "id": "bs-carddrop",
-      "label": "cardDrop.pickWeightedCardTemplate",
+      "id": "bs_combat",
+      "label": "computeCombatStats()",
+      "kind": "other",
+      "boundary": "battleStage",
+      "evidence": {
+        "file": "src/contexts/battleStage/domain/combatStats.ts",
+        "lineStart": 24
+      }
+    },
+    {
+      "id": "bs_drop",
+      "label": "pickWeightedCardTemplate()\n카드 드랍",
       "kind": "other",
       "boundary": "battleStage",
       "evidence": {
         "file": "src/contexts/battleStage/domain/cardDrop.ts",
-        "lineStart": 6,
-        "lineEnd": 30
+        "lineStart": 30
       }
     }
   ],
   "edges": [
     {
-      "from": "srv",
-      "to": "bs-route",
-      "label": "app.use"
+      "from": "boot_server",
+      "to": "bs_routes",
+      "label": "mount"
     },
     {
-      "from": "bs-route",
-      "to": "bs-service"
+      "from": "bs_routes",
+      "to": "sk_requireAuth",
+      "label": "router.use"
     },
     {
-      "from": "bs-service",
-      "to": "infra-optimistic-retry"
+      "from": "bs_routes",
+      "to": "bs_service",
+      "label": "clearStage()"
     },
     {
-      "from": "bs-service",
-      "to": "infra-masterdata-cache",
-      "label": "스테이지/카드드랍 조회"
+      "from": "bs_service",
+      "to": "sk_optimistic",
+      "label": "승리 시에만 저장"
     },
     {
-      "from": "bs-service",
-      "to": "bs-simulator",
-      "label": "simulateBattle"
+      "from": "bs_service",
+      "to": "sk_masterDataCache",
+      "label": "스테이지/드랍 테이블"
     },
     {
-      "from": "bs-service",
-      "to": "bs-carddrop",
-      "label": "pickWeightedCardTemplate"
+      "from": "bs_service",
+      "to": "bs_combat",
+      "label": "스탯 계산"
     },
     {
-      "from": "bs-service",
-      "to": "infra-auditlog",
-      "label": "log_battle_stage/attempts_battle_stage"
+      "from": "bs_service",
+      "to": "bs_sim",
+      "label": "전투 판정"
+    },
+    {
+      "from": "bs_service",
+      "to": "bs_drop",
+      "label": "드랍 추첨"
+    },
+    {
+      "from": "bs_service",
+      "to": "sk_auditLog",
+      "label": "log_battle_stage / attempts_battle_stage"
+    },
+    {
+      "from": "bs_service",
+      "to": "env_app",
+      "label": "SQUAD_MAX_SIZE"
     }
   ]
 }

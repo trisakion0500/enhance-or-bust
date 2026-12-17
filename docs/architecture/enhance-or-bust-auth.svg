@@ -1,67 +1,113 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="976" height="506" viewBox="0 0 976 506" font-family="Segoe UI, sans-serif">
-<rect x="0" y="0" width="976" height="506" fill="#ffffff"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="976" height="578" viewBox="0 0 976 578" font-family="Segoe UI, sans-serif">
+<rect x="0" y="0" width="976" height="578" fill="#ffffff"/>
 <defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#6a6a8a"/></marker></defs>
-<rect x="10" y="20" width="936" height="102" rx="8" fill="#f4f4f8" stroke="#c8c8dc"/>
-<text x="20" y="42" fill="#1a1a2e" font-size="15" font-weight="600">Auth — 인증</text>
-<rect x="10" y="158" width="240" height="102" rx="8" fill="#f4f4f8" stroke="#c8c8dc"/>
-<text x="20" y="180" fill="#1a1a2e" font-size="15" font-weight="600">부트스트랩</text>
-<rect x="10" y="296" width="936" height="174" rx="8" fill="#f4f4f8" stroke="#c8c8dc"/>
-<text x="20" y="318" fill="#1a1a2e" font-size="15" font-weight="600">공용 인프라 · 외부 연동</text>
-<line x1="120" y1="216" x2="120" y2="78" stroke="#6a6a8a" stroke-width="1.5" marker-end="url(#arrow)"/>
-<text x="120" y="143" fill="#6a6a8a" font-size="11" text-anchor="middle">app.use</text>
+<rect x="10" y="20" width="936" height="174" rx="8" fill="#f4f4f8" stroke="#c8c8dc"/>
+<text x="20" y="42" fill="#1a1a2e" font-size="15" font-weight="600">인증(Auth)</text>
+<rect x="10" y="230" width="240" height="102" rx="8" fill="#f4f4f8" stroke="#c8c8dc"/>
+<text x="20" y="252" fill="#1a1a2e" font-size="15" font-weight="600">부트스트랩(프로세스/서버 조립/배치)</text>
+<rect x="10" y="368" width="936" height="174" rx="8" fill="#f4f4f8" stroke="#c8c8dc"/>
+<text x="20" y="390" fill="#1a1a2e" font-size="15" font-weight="600">공용 인프라(shared-kernel/infra/env)</text>
+<line x1="120" y1="288" x2="120" y2="78" stroke="#6a6a8a" stroke-width="1.5" marker-end="url(#arrow)"/>
+<text x="120" y="179" fill="#6a6a8a" font-size="11" text-anchor="middle">mount</text>
+<line x1="584" y1="498" x2="584" y2="78" stroke="#6a6a8a" stroke-width="1.5" marker-end="url(#arrow)"/>
+<text x="584" y="284" fill="#6a6a8a" font-size="11" text-anchor="middle">resolveSession()</text>
 <line x1="120" y1="78" x2="352" y2="78" stroke="#6a6a8a" stroke-width="1.5" marker-end="url(#arrow)"/>
+<text x="236" y="74" fill="#6a6a8a" font-size="11" text-anchor="middle">로그인/가입 완료</text>
 <line x1="120" y1="78" x2="584" y2="78" stroke="#6a6a8a" stroke-width="1.5" marker-end="url(#arrow)"/>
-<text x="352" y="74" fill="#6a6a8a" font-size="11" text-anchor="middle">logout: resolveSession/deleteSession</text>
+<text x="352" y="74" fill="#6a6a8a" font-size="11" text-anchor="middle">deleteSession()(로그아웃)</text>
 <line x1="120" y1="78" x2="816" y2="78" stroke="#6a6a8a" stroke-width="1.5" marker-end="url(#arrow)"/>
-<text x="468" y="74" fill="#6a6a8a" font-size="11" text-anchor="middle">GET /auth/register/pending</text>
-<line x1="120" y1="78" x2="816" y2="354" stroke="#6a6a8a" stroke-width="1.5" marker-end="url(#arrow)"/>
-<text x="468" y="212" fill="#6a6a8a" font-size="11" text-anchor="middle">generateAuthUrl</text>
+<text x="468" y="74" fill="#6a6a8a" font-size="11" text-anchor="middle">resolvePendingRegistration()</text>
+<line x1="120" y1="78" x2="584" y2="150" stroke="#6a6a8a" stroke-width="1.5" marker-end="url(#arrow)"/>
+<text x="352" y="110" fill="#6a6a8a" font-size="11" text-anchor="middle">authorization_code 레지스트리</text>
+<line x1="120" y1="78" x2="816" y2="150" stroke="#6a6a8a" stroke-width="1.5" marker-end="url(#arrow)"/>
+<text x="468" y="110" fill="#6a6a8a" font-size="11" text-anchor="middle">레지스트리(항상 등록)</text>
 <line x1="120" y1="78" x2="120" y2="426" stroke="#6a6a8a" stroke-width="1.5" marker-end="url(#arrow)"/>
-<text x="120" y="248" fill="#6a6a8a" font-size="11" text-anchor="middle">generateAuthUrl</text>
-<line x1="120" y1="78" x2="584" y2="354" stroke="#6a6a8a" stroke-width="1.5" marker-end="url(#arrow)"/>
-<text x="352" y="212" fill="#6a6a8a" font-size="11" text-anchor="middle">logout 기록</text>
+<text x="120" y="248" fill="#6a6a8a" font-size="11" text-anchor="middle">log_auth logout</text>
+<line x1="120" y1="78" x2="816" y2="426" stroke="#6a6a8a" stroke-width="1.5" marker-end="url(#arrow)"/>
+<text x="468" y="248" fill="#6a6a8a" font-size="11" text-anchor="middle">GOOGLE_AUTH_FLOW 분기</text>
+<line x1="352" y1="78" x2="584" y2="150" stroke="#6a6a8a" stroke-width="1.5" marker-end="url(#arrow)"/>
+<text x="468" y="110" fill="#6a6a8a" font-size="11" text-anchor="middle">verifyGoogleIdToken()</text>
 <line x1="352" y1="78" x2="584" y2="78" stroke="#6a6a8a" stroke-width="1.5" marker-end="url(#arrow)"/>
-<text x="468" y="74" fill="#6a6a8a" font-size="11" text-anchor="middle">createSession</text>
+<text x="468" y="74" fill="#6a6a8a" font-size="11" text-anchor="middle">createSession()</text>
 <line x1="352" y1="78" x2="816" y2="78" stroke="#6a6a8a" stroke-width="1.5" marker-end="url(#arrow)"/>
-<text x="584" y="74" fill="#6a6a8a" font-size="11" text-anchor="middle">createPendingRegistration/resolve/delete</text>
-<line x1="352" y1="78" x2="816" y2="354" stroke="#6a6a8a" stroke-width="1.5" marker-end="url(#arrow)"/>
-<text x="584" y="212" fill="#6a6a8a" font-size="11" text-anchor="middle">verifyGoogleIdToken</text>
+<text x="584" y="74" fill="#6a6a8a" font-size="11" text-anchor="middle">가입 보류 생성/조회/삭제</text>
+<line x1="352" y1="78" x2="352" y2="426" stroke="#6a6a8a" stroke-width="1.5" marker-end="url(#arrow)"/>
+<text x="352" y="248" fill="#6a6a8a" font-size="11" text-anchor="middle">시작 카드 원형(N)</text>
 <line x1="352" y1="78" x2="120" y2="426" stroke="#6a6a8a" stroke-width="1.5" marker-end="url(#arrow)"/>
-<text x="236" y="248" fill="#6a6a8a" font-size="11" text-anchor="middle">provider.exchangeAuthCode</text>
-<line x1="352" y1="78" x2="352" y2="354" stroke="#6a6a8a" stroke-width="1.5" marker-end="url(#arrow)"/>
-<text x="352" y="212" fill="#6a6a8a" font-size="11" text-anchor="middle">getCardTemplatesByGrade(시작카드)</text>
-<line x1="352" y1="78" x2="584" y2="354" stroke="#6a6a8a" stroke-width="1.5" marker-end="url(#arrow)"/>
-<text x="468" y="212" fill="#6a6a8a" font-size="11" text-anchor="middle">register/login 기록</text>
-<line x1="584" y1="78" x2="120" y2="354" stroke="#6a6a8a" stroke-width="1.5" marker-end="url(#arrow)"/>
-<line x1="816" y1="78" x2="120" y2="354" stroke="#6a6a8a" stroke-width="1.5" marker-end="url(#arrow)"/>
-<rect x="20" y="192" width="200" height="48" rx="6" fill="#eef0ff" stroke="#6c6ca0" stroke-width="1"/>
-<text x="120" y="210" fill="#1a1a2e" font-size="12" font-weight="600" text-anchor="middle">server.ts (createServer, 라우트 조립)</text>
-<text x="120" y="226" fill="#6a6a8a" font-size="10" text-anchor="middle">entrypoint</text>
-<rect x="20" y="330" width="200" height="48" rx="6" fill="#eef0ff" stroke="#6c6ca0" stroke-width="1"/>
-<text x="120" y="348" fill="#1a1a2e" font-size="12" font-weight="600" text-anchor="middle">Redis 클라이언트(redisCall/isRedisHealthy)</text>
-<text x="120" y="364" fill="#6a6a8a" font-size="10" text-anchor="middle">infra</text>
-<rect x="252" y="330" width="200" height="48" rx="6" fill="#eef0ff" stroke="#6c6ca0" stroke-width="1"/>
-<text x="352" y="348" fill="#1a1a2e" font-size="12" font-weight="600" text-anchor="middle">마스터데이터 캐시 싱글톤</text>
-<text x="352" y="364" fill="#6a6a8a" font-size="10" text-anchor="middle">infra</text>
-<rect x="484" y="330" width="200" height="48" rx="6" fill="#eef0ff" stroke="#6c6ca0" stroke-width="1"/>
-<text x="584" y="348" fill="#1a1a2e" font-size="12" font-weight="600" text-anchor="middle">writeAuditLog 공용 헬퍼</text>
-<text x="584" y="364" fill="#6a6a8a" font-size="10" text-anchor="middle">infra</text>
-<rect x="716" y="330" width="200" height="48" rx="6" fill="#eef0ff" stroke="#6c6ca0" stroke-width="1"/>
-<text x="816" y="348" fill="#1a1a2e" font-size="12" font-weight="600" text-anchor="middle">Google OAuth(GIS/Authorization Code)</text>
-<text x="816" y="364" fill="#6a6a8a" font-size="10" text-anchor="middle">external</text>
+<text x="236" y="248" fill="#6a6a8a" font-size="11" text-anchor="middle">log_auth register/login</text>
+<line x1="584" y1="150" x2="120" y2="150" stroke="#6a6a8a" stroke-width="1.5" marker-end="url(#arrow)"/>
+<text x="352" y="146" fill="#6a6a8a" font-size="11" text-anchor="middle">verifyIdToken/getToken</text>
+<line x1="584" y1="150" x2="816" y2="426" stroke="#6a6a8a" stroke-width="1.5" marker-end="url(#arrow)"/>
+<text x="700" y="284" fill="#6a6a8a" font-size="11" text-anchor="middle">config</text>
+<line x1="816" y1="150" x2="352" y2="150" stroke="#6a6a8a" stroke-width="1.5" marker-end="url(#arrow)"/>
+<text x="584" y="146" fill="#6a6a8a" font-size="11" text-anchor="middle">code 교환 + /me</text>
+<line x1="816" y1="150" x2="120" y2="498" stroke="#6a6a8a" stroke-width="1.5" marker-end="url(#arrow)"/>
+<text x="468" y="320" fill="#6a6a8a" font-size="11" text-anchor="middle">config</text>
+<line x1="584" y1="78" x2="584" y2="426" stroke="#6a6a8a" stroke-width="1.5" marker-end="url(#arrow)"/>
+<text x="584" y="248" fill="#6a6a8a" font-size="11" text-anchor="middle">session:/playerSession:</text>
+<line x1="584" y1="78" x2="352" y2="498" stroke="#6a6a8a" stroke-width="1.5" marker-end="url(#arrow)"/>
+<text x="468" y="284" fill="#6a6a8a" font-size="11" text-anchor="middle">SESSION_TTL_SEC</text>
+<line x1="816" y1="78" x2="584" y2="426" stroke="#6a6a8a" stroke-width="1.5" marker-end="url(#arrow)"/>
+<text x="700" y="248" fill="#6a6a8a" font-size="11" text-anchor="middle">가입 보류 키</text>
+<rect x="20" y="264" width="200" height="48" rx="6" fill="#eef0ff" stroke="#6c6ca0" stroke-width="1"/>
+<text x="120" y="282" fill="#1a1a2e" font-size="12" font-weight="600" text-anchor="middle">createServer()
+Express 조립(json 5mb)</text>
+<text x="120" y="298" fill="#6a6a8a" font-size="10" text-anchor="middle">entrypoint</text>
+<rect x="484" y="402" width="200" height="48" rx="6" fill="#eef0ff" stroke="#6c6ca0" stroke-width="1"/>
+<text x="584" y="420" fill="#1a1a2e" font-size="12" font-weight="600" text-anchor="middle">Redis
+redis.ts(isRedisHealthy/redisCall)</text>
+<text x="584" y="436" fill="#6a6a8a" font-size="10" text-anchor="middle">infra</text>
+<rect x="484" y="474" width="200" height="48" rx="6" fill="#eef0ff" stroke="#6c6ca0" stroke-width="1"/>
+<text x="584" y="492" fill="#1a1a2e" font-size="12" font-weight="600" text-anchor="middle">requireAuth
+세션 쿠키 인증</text>
+<text x="584" y="508" fill="#6a6a8a" font-size="10" text-anchor="middle">other</text>
 <rect x="20" y="402" width="200" height="48" rx="6" fill="#eef0ff" stroke="#6c6ca0" stroke-width="1"/>
-<text x="120" y="420" fill="#1a1a2e" font-size="12" font-weight="600" text-anchor="middle">Facebook Graph API</text>
-<text x="120" y="436" fill="#6a6a8a" font-size="10" text-anchor="middle">external</text>
+<text x="120" y="420" fill="#1a1a2e" font-size="12" font-weight="600" text-anchor="middle">writeAuditLog()
+감사/통계 로그</text>
+<text x="120" y="436" fill="#6a6a8a" font-size="10" text-anchor="middle">service</text>
+<rect x="252" y="402" width="200" height="48" rx="6" fill="#eef0ff" stroke="#6c6ca0" stroke-width="1"/>
+<text x="352" y="420" fill="#1a1a2e" font-size="12" font-weight="600" text-anchor="middle">masterDataCache
+마스터데이터 싱글톤 캐시</text>
+<text x="352" y="436" fill="#6a6a8a" font-size="10" text-anchor="middle">service</text>
+<rect x="716" y="402" width="200" height="48" rx="6" fill="#eef0ff" stroke="#6c6ca0" stroke-width="1"/>
+<text x="816" y="420" fill="#1a1a2e" font-size="12" font-weight="600" text-anchor="middle">env: GOOGLE_CLIENT_ID / _SECRET / _REDIRECT_URI / GOOGLE_AUTH_FLOW</text>
+<text x="816" y="436" fill="#6a6a8a" font-size="10" text-anchor="middle">env</text>
+<rect x="20" y="474" width="200" height="48" rx="6" fill="#eef0ff" stroke="#6c6ca0" stroke-width="1"/>
+<text x="120" y="492" fill="#1a1a2e" font-size="12" font-weight="600" text-anchor="middle">env: FACEBOOK_APP_ID / _APP_SECRET / _REDIRECT_URI</text>
+<text x="120" y="508" fill="#6a6a8a" font-size="10" text-anchor="middle">env</text>
+<rect x="252" y="474" width="200" height="48" rx="6" fill="#eef0ff" stroke="#6c6ca0" stroke-width="1"/>
+<text x="352" y="492" fill="#1a1a2e" font-size="12" font-weight="600" text-anchor="middle">env: SESSION_TTL_SEC / INVENTORY_SLOT_CAP / SQUAD_MAX_SIZE</text>
+<text x="352" y="508" fill="#6a6a8a" font-size="10" text-anchor="middle">env</text>
 <rect x="20" y="54" width="200" height="48" rx="6" fill="#eef0ff" stroke="#6c6ca0" stroke-width="1"/>
-<text x="120" y="72" fill="#1a1a2e" font-size="12" font-weight="600" text-anchor="middle">authRoutes(/auth/*)</text>
+<text x="120" y="72" fill="#1a1a2e" font-size="12" font-weight="600" text-anchor="middle">authRoutes
+/auth/config, /auth/google, /auth/:provider/login|callback,
+/auth/register/pending|complete, /auth/logout</text>
 <text x="120" y="88" fill="#6a6a8a" font-size="10" text-anchor="middle">route</text>
 <rect x="252" y="54" width="200" height="48" rx="6" fill="#eef0ff" stroke="#6c6ca0" stroke-width="1"/>
-<text x="352" y="72" fill="#1a1a2e" font-size="12" font-weight="600" text-anchor="middle">authService(loginOrRegister/completeRegistration/loginWithSocialProvider)</text>
+<text x="352" y="72" fill="#1a1a2e" font-size="12" font-weight="600" text-anchor="middle">authService
+loginOrRegister / completeRegistration</text>
 <text x="352" y="88" fill="#6a6a8a" font-size="10" text-anchor="middle">service</text>
+<rect x="484" y="126" width="200" height="48" rx="6" fill="#eef0ff" stroke="#6c6ca0" stroke-width="1"/>
+<text x="584" y="144" fill="#1a1a2e" font-size="12" font-weight="600" text-anchor="middle">googleAuth.ts
+verifyGoogleIdToken / googleAuthCodeProvider</text>
+<text x="584" y="160" fill="#6a6a8a" font-size="10" text-anchor="middle">other</text>
+<rect x="716" y="126" width="200" height="48" rx="6" fill="#eef0ff" stroke="#6c6ca0" stroke-width="1"/>
+<text x="816" y="144" fill="#1a1a2e" font-size="12" font-weight="600" text-anchor="middle">facebookAuth.ts
+facebookAuthProvider</text>
+<text x="816" y="160" fill="#6a6a8a" font-size="10" text-anchor="middle">other</text>
 <rect x="484" y="54" width="200" height="48" rx="6" fill="#eef0ff" stroke="#6c6ca0" stroke-width="1"/>
-<text x="584" y="72" fill="#1a1a2e" font-size="12" font-weight="600" text-anchor="middle">sessionStore(Redis 세션 저장소)</text>
+<text x="584" y="72" fill="#1a1a2e" font-size="12" font-weight="600" text-anchor="middle">sessionStore
+1계정 1세션</text>
 <text x="584" y="88" fill="#6a6a8a" font-size="10" text-anchor="middle">repository</text>
 <rect x="716" y="54" width="200" height="48" rx="6" fill="#eef0ff" stroke="#6c6ca0" stroke-width="1"/>
-<text x="816" y="72" fill="#1a1a2e" font-size="12" font-weight="600" text-anchor="middle">pendingRegistrationStore(Redis 가입보류 저장소)</text>
+<text x="816" y="72" fill="#1a1a2e" font-size="12" font-weight="600" text-anchor="middle">pendingRegistrationStore
+가입 보류(10분 TTL)</text>
 <text x="816" y="88" fill="#6a6a8a" font-size="10" text-anchor="middle">repository</text>
+<rect x="20" y="126" width="200" height="48" rx="6" fill="#eef0ff" stroke="#6c6ca0" stroke-width="1"/>
+<text x="120" y="144" fill="#1a1a2e" font-size="12" font-weight="600" text-anchor="middle">Google OAuth
+(google-auth-library)</text>
+<text x="120" y="160" fill="#6a6a8a" font-size="10" text-anchor="middle">external</text>
+<rect x="252" y="126" width="200" height="48" rx="6" fill="#eef0ff" stroke="#6c6ca0" stroke-width="1"/>
+<text x="352" y="144" fill="#1a1a2e" font-size="12" font-weight="600" text-anchor="middle">Facebook Graph API</text>
+<text x="352" y="160" fill="#6a6a8a" font-size="10" text-anchor="middle">external</text>
 </svg>

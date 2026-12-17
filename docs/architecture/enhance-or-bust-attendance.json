@@ -1,80 +1,102 @@
 {
   "name": "enhance-or-bust-attendance",
-  "commit": "9c88667",
-  "generatedAt": "2026-09-28T00:00:00Z",
+  "commit": "e2677ff",
+  "generatedAt": "2026-12-17T00:00:00+09:00",
   "boundaries": [
     {
       "id": "attendance",
-      "label": "Attendance — 출석보상"
+      "label": "출석부(Attendance)"
     },
     {
       "id": "bootstrap",
-      "label": "부트스트랩"
+      "label": "부트스트랩(프로세스/서버 조립/배치)"
     },
     {
       "id": "infra",
-      "label": "공용 인프라 · 외부 연동"
+      "label": "공용 인프라(shared-kernel/infra/env)"
     }
   ],
   "nodes": [
     {
-      "id": "idx",
-      "label": "index.ts (프로세스 부트스트랩)",
+      "id": "boot_index",
+      "label": "index.ts\n부팅·종료 시퀀스",
       "kind": "entrypoint",
       "boundary": "bootstrap",
       "evidence": {
         "file": "src/index.ts",
-        "lineStart": 1,
-        "lineEnd": 79
+        "lineStart": 39,
+        "lineEnd": 99
       }
     },
     {
-      "id": "srv",
-      "label": "server.ts (createServer, 라우트 조립)",
+      "id": "boot_server",
+      "label": "createServer()\nExpress 조립(json 5mb)",
       "kind": "entrypoint",
       "boundary": "bootstrap",
       "evidence": {
         "file": "src/server.ts",
-        "lineStart": 33,
-        "lineEnd": 67
+        "lineStart": 36,
+        "lineEnd": 73
       }
     },
     {
-      "id": "infra-mongo",
-      "label": "MongoDB 앱 DB 클라이언트",
+      "id": "infra_mongo",
+      "label": "MongoDB 메인 DB\nmongo.ts(isMongoHealthy)",
       "kind": "infra",
       "boundary": "infra",
       "evidence": {
         "file": "src/infra/mongo.ts",
         "lineStart": 14,
-        "lineEnd": 56
+        "lineEnd": 59
       }
     },
     {
-      "id": "infra-masterdata-cache",
-      "label": "마스터데이터 캐시 싱글톤",
-      "kind": "infra",
+      "id": "sk_requireAuth",
+      "label": "requireAuth\n세션 쿠키 인증",
+      "kind": "other",
       "boundary": "infra",
       "evidence": {
-        "file": "src/shared-kernel/masterData/masterDataCache.ts",
-        "lineStart": 36,
-        "lineEnd": 295
+        "file": "src/shared-kernel/sessionAuth.ts",
+        "lineStart": 18,
+        "lineEnd": 27
       }
     },
     {
-      "id": "infra-auditlog",
-      "label": "writeAuditLog 공용 헬퍼",
-      "kind": "infra",
+      "id": "sk_auditLog",
+      "label": "writeAuditLog()\n감사/통계 로그",
+      "kind": "service",
       "boundary": "infra",
       "evidence": {
         "file": "src/shared-kernel/auditLog.ts",
-        "lineStart": 8,
-        "lineEnd": 32
+        "lineStart": 40,
+        "lineEnd": 49
       }
     },
     {
-      "id": "att-route",
-      "label": "attendanceRoutes(GET /attendance, POST /attendance/:defId/catchup)",
+      "id": "sk_masterDataCache",
+      "label": "masterDataCache\n마스터데이터 싱글톤 캐시",
+      "kind": "service",
+      "boundary": "infra",
+      "evidence": {
+        "file": "src/shared-kernel/masterData/masterDataCache.ts",
+        "lineStart": 40,
+        "lineEnd": 387
+      }
+    },
+    {
+      "id": "sk_masterDataVersion",
+      "label": "bumpMasterDataVersion()",
+      "kind": "service",
+      "boundary": "infra",
+      "evidence": {
+        "file": "src/shared-kernel/masterData/masterDataVersion.ts",
+        "lineStart": 14,
+        "lineEnd": 16
+      }
+    },
+    {
+      "id": "at_routes",
+      "label": "attendanceRoutes\nGET /attendance\nPOST /attendance/:defId/catchup",
       "kind": "route",
       "boundary": "attendance",
       "evidence": {
@@ -84,58 +106,78 @@
       }
     },
     {
-      "id": "att-service",
-      "label": "attendanceService(processLoginAttendance/getAttendanceStatus/purchaseCatchup)",
+      "id": "at_service",
+      "label": "attendanceService\nprocessLoginAttendance / getAttendanceStatus / purchaseCatchup",
       "kind": "service",
       "boundary": "attendance",
       "evidence": {
         "file": "src/contexts/attendance/application/attendanceService.ts",
-        "lineStart": 263
+        "lineStart": 263,
+        "lineEnd": 467
       }
     },
     {
-      "id": "att-store",
-      "label": "attendanceStore(출석 인스턴스/정의 컬렉션 4종)",
+      "id": "at_store",
+      "label": "attendanceStore\nplayer_attendance / master_attendance_*",
       "kind": "repository",
       "boundary": "attendance",
       "evidence": {
         "file": "src/contexts/attendance/infrastructure/attendanceStore.ts",
         "lineStart": 16,
-        "lineEnd": 50
+        "lineEnd": 353
       }
     }
   ],
   "edges": [
     {
-      "from": "idx",
-      "to": "att-store",
-      "label": "ensureAttendanceIndexes(db)"
+      "from": "boot_index",
+      "to": "at_store",
+      "label": "ensureAttendanceIndexes()"
     },
     {
-      "from": "srv",
-      "to": "att-route",
-      "label": "app.use"
+      "from": "boot_server",
+      "to": "at_routes",
+      "label": "mount"
     },
     {
-      "from": "att-route",
-      "to": "att-service"
+      "from": "at_routes",
+      "to": "sk_requireAuth",
+      "label": "router.use"
     },
     {
-      "from": "att-service",
-      "to": "att-store"
+      "from": "at_routes",
+      "to": "at_service",
+      "label": "조회/캐치업 구매"
     },
     {
-      "from": "att-service",
-      "to": "infra-masterdata-cache",
-      "label": "출석부 정의/보상 조회"
+      "from": "at_service",
+      "to": "at_store",
+      "label": "인스턴스 조회/갱신"
     },
     {
-      "from": "att-service",
-      "to": "infra-auditlog"
+      "from": "at_service",
+      "to": "infra_mongo",
+      "label": "캐치업 트랜잭션"
     },
     {
-      "from": "att-store",
-      "to": "infra-mongo"
+      "from": "at_service",
+      "to": "sk_masterDataCache",
+      "label": "출석부 정의/보상"
+    },
+    {
+      "from": "at_service",
+      "to": "sk_auditLog",
+      "label": "log_attendance / log_mailbox"
+    },
+    {
+      "from": "at_store",
+      "to": "infra_mongo",
+      "label": "player_attendance / master_attendance_*"
+    },
+    {
+      "from": "at_store",
+      "to": "sk_masterDataVersion",
+      "label": "버전 bump"
     }
   ]
 }

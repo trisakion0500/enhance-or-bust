@@ -1,69 +1,102 @@
 {
   "name": "enhance-or-bust-player",
-  "commit": "9c88667",
-  "generatedAt": "2026-09-28T00:00:00Z",
+  "commit": "e2677ff",
+  "generatedAt": "2026-12-17T00:00:00+09:00",
   "boundaries": [
     {
       "id": "player",
-      "label": "Player — Inventory/Progression/Economy"
+      "label": "플레이어(Player 애그리게잇)"
     },
     {
       "id": "bootstrap",
-      "label": "부트스트랩"
+      "label": "부트스트랩(프로세스/서버 조립/배치)"
     },
     {
       "id": "infra",
-      "label": "공용 인프라 · 외부 연동"
+      "label": "공용 인프라(shared-kernel/infra/env)"
     }
   ],
   "nodes": [
     {
-      "id": "idx",
-      "label": "index.ts (프로세스 부트스트랩)",
+      "id": "boot_index",
+      "label": "index.ts\n부팅·종료 시퀀스",
       "kind": "entrypoint",
       "boundary": "bootstrap",
       "evidence": {
         "file": "src/index.ts",
-        "lineStart": 1,
-        "lineEnd": 79
+        "lineStart": 39,
+        "lineEnd": 99
       }
     },
     {
-      "id": "srv",
-      "label": "server.ts (createServer, 라우트 조립)",
+      "id": "boot_server",
+      "label": "createServer()\nExpress 조립(json 5mb)",
       "kind": "entrypoint",
       "boundary": "bootstrap",
       "evidence": {
         "file": "src/server.ts",
-        "lineStart": 33,
-        "lineEnd": 67
+        "lineStart": 36,
+        "lineEnd": 73
       }
     },
     {
-      "id": "infra-mongo",
-      "label": "MongoDB 앱 DB 클라이언트",
+      "id": "infra_mongo",
+      "label": "MongoDB 메인 DB\nmongo.ts(isMongoHealthy)",
       "kind": "infra",
       "boundary": "infra",
       "evidence": {
         "file": "src/infra/mongo.ts",
         "lineStart": 14,
-        "lineEnd": 56
+        "lineEnd": 59
       }
     },
     {
-      "id": "infra-masterdata-cache",
-      "label": "마스터데이터 캐시 싱글톤",
-      "kind": "infra",
+      "id": "sk_requireAuth",
+      "label": "requireAuth\n세션 쿠키 인증",
+      "kind": "other",
+      "boundary": "infra",
+      "evidence": {
+        "file": "src/shared-kernel/sessionAuth.ts",
+        "lineStart": 18,
+        "lineEnd": 27
+      }
+    },
+    {
+      "id": "sk_optimistic",
+      "label": "withOptimisticRetry()\n낙관적 락 재시도",
+      "kind": "service",
+      "boundary": "infra",
+      "evidence": {
+        "file": "src/shared-kernel/optimisticPlayerWrite.ts",
+        "lineStart": 39,
+        "lineEnd": 66
+      }
+    },
+    {
+      "id": "sk_masterDataCache",
+      "label": "masterDataCache\n마스터데이터 싱글톤 캐시",
+      "kind": "service",
       "boundary": "infra",
       "evidence": {
         "file": "src/shared-kernel/masterData/masterDataCache.ts",
-        "lineStart": 36,
-        "lineEnd": 295
+        "lineStart": 40,
+        "lineEnd": 387
       }
     },
     {
-      "id": "player-route",
-      "label": "playerRoutes(GET /player/me)",
+      "id": "env_app",
+      "label": "env: SESSION_TTL_SEC / INVENTORY_SLOT_CAP / SQUAD_MAX_SIZE",
+      "kind": "env",
+      "boundary": "infra",
+      "evidence": {
+        "file": "src/config/env.ts",
+        "lineStart": 32,
+        "lineEnd": 40
+      }
+    },
+    {
+      "id": "player_routes",
+      "label": "playerRoutes\nGET /player/me",
       "kind": "route",
       "boundary": "player",
       "evidence": {
@@ -73,97 +106,88 @@
       }
     },
     {
-      "id": "player-service",
-      "label": "playerService.getPlayerSummary",
+      "id": "player_service",
+      "label": "getPlayerSummary()",
       "kind": "service",
       "boundary": "player",
       "evidence": {
         "file": "src/contexts/player/application/playerService.ts",
-        "lineStart": 82
+        "lineStart": 87,
+        "lineEnd": 129
       }
     },
     {
-      "id": "player-repo",
-      "label": "MongoPlayerRepository(낙관적 락)",
+      "id": "player_repo",
+      "label": "MongoPlayerRepository\n(version 낙관적 락)",
       "kind": "repository",
       "boundary": "player",
       "evidence": {
         "file": "src/contexts/player/infrastructure/mongoPlayerRepository.ts",
-        "lineStart": 73
+        "lineStart": 73,
+        "lineEnd": 209
       }
     },
     {
-      "id": "player-aggregate",
-      "label": "Player 애그리게잇",
+      "id": "player_domain",
+      "label": "Player 애그리게잇\nInventory/Economy/Progression",
       "kind": "other",
       "boundary": "player",
       "evidence": {
         "file": "src/contexts/player/domain/player.ts",
         "lineStart": 12
       }
-    },
-    {
-      "id": "player-inventory",
-      "label": "Inventory 값객체(findCard/addCard/removeCard)",
-      "kind": "other",
-      "boundary": "player",
-      "evidence": {
-        "file": "src/contexts/player/domain/inventory.ts",
-        "lineStart": 11
-      }
-    },
-    {
-      "id": "player-economy",
-      "label": "Economy 값객체(deductGold 등)",
-      "kind": "other",
-      "boundary": "player",
-      "evidence": {
-        "file": "src/contexts/player/domain/economy.ts",
-        "lineStart": 9
-      }
     }
   ],
   "edges": [
     {
-      "from": "idx",
-      "to": "player-repo",
-      "label": "new MongoPlayerRepository(db)"
+      "from": "boot_index",
+      "to": "player_repo",
+      "label": "ensureIndexes()"
     },
     {
-      "from": "srv",
-      "to": "player-route",
-      "label": "app.use"
+      "from": "boot_server",
+      "to": "player_routes",
+      "label": "mount"
     },
     {
-      "from": "player-route",
-      "to": "player-service"
+      "from": "sk_optimistic",
+      "to": "player_repo",
+      "label": "findById/save"
     },
     {
-      "from": "player-service",
-      "to": "player-repo",
+      "from": "player_routes",
+      "to": "sk_requireAuth",
+      "label": "router.use"
+    },
+    {
+      "from": "player_routes",
+      "to": "player_service",
+      "label": "getPlayerSummary()"
+    },
+    {
+      "from": "player_service",
+      "to": "player_repo",
       "label": "findById"
     },
     {
-      "from": "player-service",
-      "to": "infra-masterdata-cache",
-      "label": "카드/합성룰 조인"
+      "from": "player_service",
+      "to": "sk_masterDataCache",
+      "label": "카드 원형 조인/합성 규칙"
     },
     {
-      "from": "player-repo",
-      "to": "infra-mongo"
+      "from": "player_service",
+      "to": "env_app",
+      "label": "SQUAD_MAX_SIZE"
     },
     {
-      "from": "player-repo",
-      "to": "player-aggregate",
-      "label": "문서 ↔ Player 매핑"
+      "from": "player_repo",
+      "to": "infra_mongo",
+      "label": "player 컬렉션"
     },
     {
-      "from": "player-aggregate",
-      "to": "player-inventory"
-    },
-    {
-      "from": "player-aggregate",
-      "to": "player-economy"
+      "from": "player_repo",
+      "to": "player_domain",
+      "label": "문서↔애그리게잇 매핑"
     }
   ]
 }

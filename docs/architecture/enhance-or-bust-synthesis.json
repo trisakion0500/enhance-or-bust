@@ -1,59 +1,59 @@
 {
   "name": "enhance-or-bust-synthesis",
-  "commit": "9c88667",
-  "generatedAt": "2026-09-28T00:00:00Z",
+  "commit": "e2677ff",
+  "generatedAt": "2026-12-17T00:00:00+09:00",
   "boundaries": [
     {
       "id": "synthesis",
-      "label": "Synthesis — 합성"
+      "label": "합성(Synthesis)"
     },
     {
       "id": "bootstrap",
-      "label": "부트스트랩"
+      "label": "부트스트랩(프로세스/서버 조립/배치)"
     },
     {
       "id": "infra",
-      "label": "공용 인프라 · 외부 연동"
+      "label": "공용 인프라(shared-kernel/infra/env)"
     }
   ],
   "nodes": [
     {
-      "id": "srv",
-      "label": "server.ts (createServer, 라우트 조립)",
+      "id": "boot_server",
+      "label": "createServer()\nExpress 조립(json 5mb)",
       "kind": "entrypoint",
       "boundary": "bootstrap",
       "evidence": {
         "file": "src/server.ts",
-        "lineStart": 33,
-        "lineEnd": 67
+        "lineStart": 36,
+        "lineEnd": 73
       }
     },
     {
-      "id": "infra-masterdata-cache",
-      "label": "마스터데이터 캐시 싱글톤",
-      "kind": "infra",
+      "id": "sk_requireAuth",
+      "label": "requireAuth\n세션 쿠키 인증",
+      "kind": "other",
       "boundary": "infra",
       "evidence": {
-        "file": "src/shared-kernel/masterData/masterDataCache.ts",
-        "lineStart": 36,
-        "lineEnd": 295
+        "file": "src/shared-kernel/sessionAuth.ts",
+        "lineStart": 18,
+        "lineEnd": 27
       }
     },
     {
-      "id": "infra-auditlog",
-      "label": "writeAuditLog 공용 헬퍼",
-      "kind": "infra",
+      "id": "sk_auditLog",
+      "label": "writeAuditLog()\n감사/통계 로그",
+      "kind": "service",
       "boundary": "infra",
       "evidence": {
         "file": "src/shared-kernel/auditLog.ts",
-        "lineStart": 8,
-        "lineEnd": 32
+        "lineStart": 40,
+        "lineEnd": 49
       }
     },
     {
-      "id": "infra-optimistic-retry",
-      "label": "withOptimisticRetry(재조회·저장·재시도 공용 루프)",
-      "kind": "infra",
+      "id": "sk_optimistic",
+      "label": "withOptimisticRetry()\n낙관적 락 재시도",
+      "kind": "service",
       "boundary": "infra",
       "evidence": {
         "file": "src/shared-kernel/optimisticPlayerWrite.ts",
@@ -62,8 +62,19 @@
       }
     },
     {
-      "id": "syn-route",
-      "label": "synthesisRoutes(/synthesis/*)",
+      "id": "sk_masterDataCache",
+      "label": "masterDataCache\n마스터데이터 싱글톤 캐시",
+      "kind": "service",
+      "boundary": "infra",
+      "evidence": {
+        "file": "src/shared-kernel/masterData/masterDataCache.ts",
+        "lineStart": 40,
+        "lineEnd": 387
+      }
+    },
+    {
+      "id": "syn_routes",
+      "label": "synthesisRoutes\nPOST /synthesis/grade-upgrade\nPOST /synthesis/enhance-material",
       "kind": "route",
       "boundary": "synthesis",
       "evidence": {
@@ -73,8 +84,8 @@
       }
     },
     {
-      "id": "syn-service",
-      "label": "synthesisService(synthesizeGradeUpgrade/synthesizeEnhanceMaterial)",
+      "id": "syn_service",
+      "label": "synthesizeGradeUpgrade()\nsynthesizeEnhanceMaterial()",
       "kind": "service",
       "boundary": "synthesis",
       "evidence": {
@@ -86,26 +97,34 @@
   ],
   "edges": [
     {
-      "from": "srv",
-      "to": "syn-route",
-      "label": "app.use"
+      "from": "boot_server",
+      "to": "syn_routes",
+      "label": "mount"
     },
     {
-      "from": "syn-route",
-      "to": "syn-service"
+      "from": "syn_routes",
+      "to": "sk_requireAuth",
+      "label": "router.use"
     },
     {
-      "from": "syn-service",
-      "to": "infra-optimistic-retry"
+      "from": "syn_routes",
+      "to": "syn_service",
+      "label": "등급 승급/강화 재료"
     },
     {
-      "from": "syn-service",
-      "to": "infra-masterdata-cache",
-      "label": "합성 규칙/카드 원형 조회"
+      "from": "syn_service",
+      "to": "sk_optimistic",
+      "label": "재조회·재시도"
     },
     {
-      "from": "syn-service",
-      "to": "infra-auditlog"
+      "from": "syn_service",
+      "to": "sk_masterDataCache",
+      "label": "합성 규칙"
+    },
+    {
+      "from": "syn_service",
+      "to": "sk_auditLog",
+      "label": "log_synthesis"
     }
   ]
 }

@@ -1,91 +1,113 @@
 {
   "name": "enhance-or-bust-auth",
-  "commit": "9c88667",
-  "generatedAt": "2026-09-28T00:00:00Z",
+  "commit": "e2677ff",
+  "generatedAt": "2026-12-17T00:00:00+09:00",
   "boundaries": [
     {
       "id": "auth",
-      "label": "Auth — 인증"
+      "label": "인증(Auth)"
     },
     {
       "id": "bootstrap",
-      "label": "부트스트랩"
+      "label": "부트스트랩(프로세스/서버 조립/배치)"
     },
     {
       "id": "infra",
-      "label": "공용 인프라 · 외부 연동"
+      "label": "공용 인프라(shared-kernel/infra/env)"
     }
   ],
   "nodes": [
     {
-      "id": "srv",
-      "label": "server.ts (createServer, 라우트 조립)",
+      "id": "boot_server",
+      "label": "createServer()\nExpress 조립(json 5mb)",
       "kind": "entrypoint",
       "boundary": "bootstrap",
       "evidence": {
         "file": "src/server.ts",
-        "lineStart": 33,
-        "lineEnd": 67
+        "lineStart": 36,
+        "lineEnd": 73
       }
     },
     {
-      "id": "infra-redis",
-      "label": "Redis 클라이언트(redisCall/isRedisHealthy)",
+      "id": "infra_redis",
+      "label": "Redis\nredis.ts(isRedisHealthy/redisCall)",
       "kind": "infra",
       "boundary": "infra",
       "evidence": {
         "file": "src/infra/redis.ts",
         "lineStart": 30,
-        "lineEnd": 97
+        "lineEnd": 122
       }
     },
     {
-      "id": "infra-masterdata-cache",
-      "label": "마스터데이터 캐시 싱글톤",
-      "kind": "infra",
+      "id": "sk_requireAuth",
+      "label": "requireAuth\n세션 쿠키 인증",
+      "kind": "other",
       "boundary": "infra",
       "evidence": {
-        "file": "src/shared-kernel/masterData/masterDataCache.ts",
-        "lineStart": 36,
-        "lineEnd": 295
+        "file": "src/shared-kernel/sessionAuth.ts",
+        "lineStart": 18,
+        "lineEnd": 27
       }
     },
     {
-      "id": "infra-auditlog",
-      "label": "writeAuditLog 공용 헬퍼",
-      "kind": "infra",
+      "id": "sk_auditLog",
+      "label": "writeAuditLog()\n감사/통계 로그",
+      "kind": "service",
       "boundary": "infra",
       "evidence": {
         "file": "src/shared-kernel/auditLog.ts",
-        "lineStart": 8,
-        "lineEnd": 32
+        "lineStart": 40,
+        "lineEnd": 49
       }
     },
     {
-      "id": "ext-google",
-      "label": "Google OAuth(GIS/Authorization Code)",
-      "kind": "external",
+      "id": "sk_masterDataCache",
+      "label": "masterDataCache\n마스터데이터 싱글톤 캐시",
+      "kind": "service",
       "boundary": "infra",
       "evidence": {
-        "file": "src/contexts/auth/infrastructure/googleAuth.ts",
-        "lineStart": 26,
-        "lineEnd": 76
+        "file": "src/shared-kernel/masterData/masterDataCache.ts",
+        "lineStart": 40,
+        "lineEnd": 387
       }
     },
     {
-      "id": "ext-facebook",
-      "label": "Facebook Graph API",
-      "kind": "external",
+      "id": "env_google",
+      "label": "env: GOOGLE_CLIENT_ID / _SECRET / _REDIRECT_URI / GOOGLE_AUTH_FLOW",
+      "kind": "env",
       "boundary": "infra",
       "evidence": {
-        "file": "src/contexts/auth/infrastructure/facebookAuth.ts",
-        "lineStart": 17,
-        "lineEnd": 65
+        "file": "src/config/env.ts",
+        "lineStart": 21,
+        "lineEnd": 27
       }
     },
     {
-      "id": "auth-route",
-      "label": "authRoutes(/auth/*)",
+      "id": "env_facebook",
+      "label": "env: FACEBOOK_APP_ID / _APP_SECRET / _REDIRECT_URI",
+      "kind": "env",
+      "boundary": "infra",
+      "evidence": {
+        "file": "src/config/env.ts",
+        "lineStart": 28,
+        "lineEnd": 31
+      }
+    },
+    {
+      "id": "env_app",
+      "label": "env: SESSION_TTL_SEC / INVENTORY_SLOT_CAP / SQUAD_MAX_SIZE",
+      "kind": "env",
+      "boundary": "infra",
+      "evidence": {
+        "file": "src/config/env.ts",
+        "lineStart": 32,
+        "lineEnd": 40
+      }
+    },
+    {
+      "id": "auth_routes",
+      "label": "authRoutes\n/auth/config, /auth/google, /auth/:provider/login|callback,\n/auth/register/pending|complete, /auth/logout",
       "kind": "route",
       "boundary": "auth",
       "evidence": {
@@ -95,111 +117,188 @@
       }
     },
     {
-      "id": "auth-service",
-      "label": "authService(loginOrRegister/completeRegistration/loginWithSocialProvider)",
+      "id": "auth_service",
+      "label": "authService\nloginOrRegister / completeRegistration",
       "kind": "service",
       "boundary": "auth",
       "evidence": {
         "file": "src/contexts/auth/application/authService.ts",
-        "lineStart": 1,
+        "lineStart": 65,
         "lineEnd": 172
       }
     },
     {
-      "id": "auth-sessionstore",
-      "label": "sessionStore(Redis 세션 저장소)",
+      "id": "auth_google",
+      "label": "googleAuth.ts\nverifyGoogleIdToken / googleAuthCodeProvider",
+      "kind": "other",
+      "boundary": "auth",
+      "evidence": {
+        "file": "src/contexts/auth/infrastructure/googleAuth.ts",
+        "lineStart": 9,
+        "lineEnd": 80
+      }
+    },
+    {
+      "id": "auth_facebook",
+      "label": "facebookAuth.ts\nfacebookAuthProvider",
+      "kind": "other",
+      "boundary": "auth",
+      "evidence": {
+        "file": "src/contexts/auth/infrastructure/facebookAuth.ts",
+        "lineStart": 17,
+        "lineEnd": 69
+      }
+    },
+    {
+      "id": "auth_sessionStore",
+      "label": "sessionStore\n1계정 1세션",
       "kind": "repository",
       "boundary": "auth",
       "evidence": {
         "file": "src/contexts/auth/infrastructure/sessionStore.ts",
         "lineStart": 18,
-        "lineEnd": 52
+        "lineEnd": 57
       }
     },
     {
-      "id": "auth-pendingstore",
-      "label": "pendingRegistrationStore(Redis 가입보류 저장소)",
+      "id": "auth_pendingStore",
+      "label": "pendingRegistrationStore\n가입 보류(10분 TTL)",
       "kind": "repository",
       "boundary": "auth",
       "evidence": {
         "file": "src/contexts/auth/infrastructure/pendingRegistrationStore.ts",
         "lineStart": 29,
-        "lineEnd": 55
+        "lineEnd": 57
+      }
+    },
+    {
+      "id": "ext_google",
+      "label": "Google OAuth\n(google-auth-library)",
+      "kind": "external",
+      "boundary": "auth",
+      "evidence": {
+        "file": "src/contexts/auth/infrastructure/googleAuth.ts",
+        "lineStart": 2,
+        "lineEnd": 62
+      }
+    },
+    {
+      "id": "ext_facebook",
+      "label": "Facebook Graph API",
+      "kind": "external",
+      "boundary": "auth",
+      "evidence": {
+        "file": "src/contexts/auth/infrastructure/facebookAuth.ts",
+        "lineStart": 45,
+        "lineEnd": 50
       }
     }
   ],
   "edges": [
     {
-      "from": "srv",
-      "to": "auth-route",
-      "label": "app.use"
+      "from": "boot_server",
+      "to": "auth_routes",
+      "label": "mount"
     },
     {
-      "from": "auth-route",
-      "to": "auth-service"
+      "from": "sk_requireAuth",
+      "to": "auth_sessionStore",
+      "label": "resolveSession()"
     },
     {
-      "from": "auth-route",
-      "to": "auth-sessionstore",
-      "label": "logout: resolveSession/deleteSession"
+      "from": "auth_routes",
+      "to": "auth_service",
+      "label": "로그인/가입 완료"
     },
     {
-      "from": "auth-route",
-      "to": "auth-pendingstore",
-      "label": "GET /auth/register/pending"
+      "from": "auth_routes",
+      "to": "auth_sessionStore",
+      "label": "deleteSession()(로그아웃)"
     },
     {
-      "from": "auth-route",
-      "to": "ext-google",
-      "label": "generateAuthUrl"
+      "from": "auth_routes",
+      "to": "auth_pendingStore",
+      "label": "resolvePendingRegistration()"
     },
     {
-      "from": "auth-route",
-      "to": "ext-facebook",
-      "label": "generateAuthUrl"
+      "from": "auth_routes",
+      "to": "auth_google",
+      "label": "authorization_code 레지스트리"
     },
     {
-      "from": "auth-route",
-      "to": "infra-auditlog",
-      "label": "logout 기록"
+      "from": "auth_routes",
+      "to": "auth_facebook",
+      "label": "레지스트리(항상 등록)"
     },
     {
-      "from": "auth-service",
-      "to": "auth-sessionstore",
-      "label": "createSession"
+      "from": "auth_routes",
+      "to": "sk_auditLog",
+      "label": "log_auth logout"
     },
     {
-      "from": "auth-service",
-      "to": "auth-pendingstore",
-      "label": "createPendingRegistration/resolve/delete"
+      "from": "auth_routes",
+      "to": "env_google",
+      "label": "GOOGLE_AUTH_FLOW 분기"
     },
     {
-      "from": "auth-service",
-      "to": "ext-google",
-      "label": "verifyGoogleIdToken"
+      "from": "auth_service",
+      "to": "auth_google",
+      "label": "verifyGoogleIdToken()"
     },
     {
-      "from": "auth-service",
-      "to": "ext-facebook",
-      "label": "provider.exchangeAuthCode"
+      "from": "auth_service",
+      "to": "auth_sessionStore",
+      "label": "createSession()"
     },
     {
-      "from": "auth-service",
-      "to": "infra-masterdata-cache",
-      "label": "getCardTemplatesByGrade(시작카드)"
+      "from": "auth_service",
+      "to": "auth_pendingStore",
+      "label": "가입 보류 생성/조회/삭제"
     },
     {
-      "from": "auth-service",
-      "to": "infra-auditlog",
-      "label": "register/login 기록"
+      "from": "auth_service",
+      "to": "sk_masterDataCache",
+      "label": "시작 카드 원형(N)"
     },
     {
-      "from": "auth-sessionstore",
-      "to": "infra-redis"
+      "from": "auth_service",
+      "to": "sk_auditLog",
+      "label": "log_auth register/login"
     },
     {
-      "from": "auth-pendingstore",
-      "to": "infra-redis"
+      "from": "auth_google",
+      "to": "ext_google",
+      "label": "verifyIdToken/getToken"
+    },
+    {
+      "from": "auth_google",
+      "to": "env_google",
+      "label": "config"
+    },
+    {
+      "from": "auth_facebook",
+      "to": "ext_facebook",
+      "label": "code 교환 + /me"
+    },
+    {
+      "from": "auth_facebook",
+      "to": "env_facebook",
+      "label": "config"
+    },
+    {
+      "from": "auth_sessionStore",
+      "to": "infra_redis",
+      "label": "session:/playerSession:"
+    },
+    {
+      "from": "auth_sessionStore",
+      "to": "env_app",
+      "label": "SESSION_TTL_SEC"
+    },
+    {
+      "from": "auth_pendingStore",
+      "to": "infra_redis",
+      "label": "가입 보류 키"
     }
   ]
 }

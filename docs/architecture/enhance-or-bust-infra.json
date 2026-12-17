@@ -1,124 +1,184 @@
 {
   "name": "enhance-or-bust-infra",
-  "commit": "9c88667",
-  "generatedAt": "2026-09-28T00:00:00Z",
+  "commit": "e2677ff",
+  "generatedAt": "2026-12-17T00:00:00+09:00",
   "boundaries": [
     {
       "id": "infra",
-      "label": "공용 인프라 · 외부 연동"
+      "label": "공용 인프라(shared-kernel/infra/env)"
     },
     {
       "id": "bootstrap",
-      "label": "부트스트랩"
+      "label": "부트스트랩(프로세스/서버 조립/배치)"
     },
     {
-      "id": "gm",
-      "label": "GM — 운영툴 연동"
+      "id": "auth",
+      "label": "인증(Auth)"
+    },
+    {
+      "id": "player",
+      "label": "플레이어(Player 애그리게잇)"
     }
   ],
   "nodes": [
     {
-      "id": "idx",
-      "label": "index.ts (프로세스 부트스트랩)",
+      "id": "boot_index",
+      "label": "index.ts\n부팅·종료 시퀀스",
       "kind": "entrypoint",
       "boundary": "bootstrap",
       "evidence": {
         "file": "src/index.ts",
-        "lineStart": 1,
-        "lineEnd": 79
+        "lineStart": 39,
+        "lineEnd": 99
       }
     },
     {
-      "id": "srv",
-      "label": "server.ts (createServer, 라우트 조립)",
+      "id": "boot_server",
+      "label": "createServer()\nExpress 조립(json 5mb)",
       "kind": "entrypoint",
       "boundary": "bootstrap",
       "evidence": {
         "file": "src/server.ts",
-        "lineStart": 33,
-        "lineEnd": 67
+        "lineStart": 36,
+        "lineEnd": 73
       }
     },
     {
-      "id": "infra-mongo",
-      "label": "MongoDB 앱 DB 클라이언트",
+      "id": "boot_seed",
+      "label": "seedMasterData.ts\n마스터데이터 시드 스크립트",
+      "kind": "entrypoint",
+      "boundary": "bootstrap",
+      "evidence": {
+        "file": "src/scripts/seedMasterData.ts",
+        "lineStart": 27,
+        "lineEnd": 116
+      }
+    },
+    {
+      "id": "infra_mongo",
+      "label": "MongoDB 메인 DB\nmongo.ts(isMongoHealthy)",
       "kind": "infra",
       "boundary": "infra",
       "evidence": {
         "file": "src/infra/mongo.ts",
         "lineStart": 14,
-        "lineEnd": 56
+        "lineEnd": 59
       }
     },
     {
-      "id": "infra-mongolog",
-      "label": "MongoDB 로그 DB 클라이언트",
+      "id": "infra_mongoLog",
+      "label": "MongoDB 로그 DB\nmongoLog.ts",
       "kind": "infra",
       "boundary": "infra",
       "evidence": {
         "file": "src/infra/mongoLog.ts",
         "lineStart": 15,
-        "lineEnd": 41
+        "lineEnd": 53
       }
     },
     {
-      "id": "infra-redis",
-      "label": "Redis 클라이언트(redisCall/isRedisHealthy)",
+      "id": "infra_redis",
+      "label": "Redis\nredis.ts(isRedisHealthy/redisCall)",
       "kind": "infra",
       "boundary": "infra",
       "evidence": {
         "file": "src/infra/redis.ts",
         "lineStart": 30,
-        "lineEnd": 97
+        "lineEnd": 122
       }
     },
     {
-      "id": "infra-logger",
-      "label": "log4js 로거",
+      "id": "infra_logger",
+      "label": "log4js 로거\n(SIGHUP 재로드)",
       "kind": "infra",
       "boundary": "infra",
       "evidence": {
         "file": "src/infra/logger.ts",
-        "lineStart": 71
+        "lineStart": 32,
+        "lineEnd": 71
       }
     },
     {
-      "id": "infra-masterdata-cache",
-      "label": "마스터데이터 캐시 싱글톤",
-      "kind": "infra",
+      "id": "sk_requestLogger",
+      "label": "requestId/requestLogger",
+      "kind": "other",
       "boundary": "infra",
       "evidence": {
-        "file": "src/shared-kernel/masterData/masterDataCache.ts",
-        "lineStart": 36,
-        "lineEnd": 295
+        "file": "src/shared-kernel/requestLogger.ts",
+        "lineStart": 11,
+        "lineEnd": 35
       }
     },
     {
-      "id": "infra-masterdata-watcher",
-      "label": "Change Stream/폴링 워처",
-      "kind": "infra",
+      "id": "sk_dbHealthGate",
+      "label": "dbHealthGate\n다운 시 즉시 503",
+      "kind": "other",
       "boundary": "infra",
       "evidence": {
-        "file": "src/shared-kernel/masterData/masterDataWatcher.ts",
-        "lineStart": 36,
-        "lineEnd": 116
+        "file": "src/shared-kernel/dbHealthGate.ts",
+        "lineStart": 21,
+        "lineEnd": 29
       }
     },
     {
-      "id": "infra-auditlog",
-      "label": "writeAuditLog 공용 헬퍼",
-      "kind": "infra",
+      "id": "sk_errorHandler",
+      "label": "errorHandler/asyncHandler",
+      "kind": "other",
+      "boundary": "infra",
+      "evidence": {
+        "file": "src/shared-kernel/errorHandler.ts",
+        "lineStart": 13,
+        "lineEnd": 48
+      }
+    },
+    {
+      "id": "sk_requireAuth",
+      "label": "requireAuth\n세션 쿠키 인증",
+      "kind": "other",
+      "boundary": "infra",
+      "evidence": {
+        "file": "src/shared-kernel/sessionAuth.ts",
+        "lineStart": 18,
+        "lineEnd": 27
+      }
+    },
+    {
+      "id": "sk_gmApiKeyAuth",
+      "label": "gmApiKeyAuth\nX-API-Key(키 미설정 시 401)",
+      "kind": "other",
+      "boundary": "infra",
+      "evidence": {
+        "file": "src/shared-kernel/gmApiKeyAuth.ts",
+        "lineStart": 18,
+        "lineEnd": 29
+      }
+    },
+    {
+      "id": "sk_dailyActive",
+      "label": "markDailyActive()\nDAU 집계",
+      "kind": "service",
+      "boundary": "infra",
+      "evidence": {
+        "file": "src/shared-kernel/dailyActive.ts",
+        "lineStart": 17,
+        "lineEnd": 26
+      }
+    },
+    {
+      "id": "sk_auditLog",
+      "label": "writeAuditLog()\n감사/통계 로그",
+      "kind": "service",
       "boundary": "infra",
       "evidence": {
         "file": "src/shared-kernel/auditLog.ts",
-        "lineStart": 8,
-        "lineEnd": 32
+        "lineStart": 40,
+        "lineEnd": 49
       }
     },
     {
-      "id": "infra-optimistic-retry",
-      "label": "withOptimisticRetry(재조회·저장·재시도 공용 루프)",
-      "kind": "infra",
+      "id": "sk_optimistic",
+      "label": "withOptimisticRetry()\n낙관적 락 재시도",
+      "kind": "service",
       "boundary": "infra",
       "evidence": {
         "file": "src/shared-kernel/optimisticPlayerWrite.ts",
@@ -127,142 +187,326 @@
       }
     },
     {
-      "id": "infra-redislock",
-      "label": "withPlayerLock(Redis 분산락)",
-      "kind": "infra",
+      "id": "sk_redisLock",
+      "label": "withPlayerLock()\nRedis 짧은 TTL 락",
+      "kind": "service",
       "boundary": "infra",
       "evidence": {
         "file": "src/shared-kernel/redisLock.ts",
-        "lineStart": 46
+        "lineStart": 46,
+        "lineEnd": 68
       }
     },
     {
-      "id": "infra-requireauth",
-      "label": "requireAuth 세션 인증 미들웨어",
-      "kind": "infra",
+      "id": "sk_batchRunGuard",
+      "label": "tryClaimBatchRun()\n배치 중복실행 방지",
+      "kind": "service",
       "boundary": "infra",
       "evidence": {
-        "file": "src/shared-kernel/sessionAuth.ts",
-        "lineStart": 18
+        "file": "src/shared-kernel/batchRunGuard.ts",
+        "lineStart": 23,
+        "lineEnd": 31
       }
     },
     {
-      "id": "infra-dbhealthgate",
-      "label": "dbHealthGate 서킷브레이커 미들웨어",
-      "kind": "infra",
+      "id": "sk_masterDataCache",
+      "label": "masterDataCache\n마스터데이터 싱글톤 캐시",
+      "kind": "service",
       "boundary": "infra",
       "evidence": {
-        "file": "src/shared-kernel/dbHealthGate.ts",
-        "lineStart": 21
+        "file": "src/shared-kernel/masterData/masterDataCache.ts",
+        "lineStart": 40,
+        "lineEnd": 387
       }
     },
     {
-      "id": "infra-env",
-      "label": "config/env.ts (환경변수 전체)",
+      "id": "sk_masterDataWatcher",
+      "label": "masterDataWatcher\nChange Stream + 폴링",
+      "kind": "service",
+      "boundary": "infra",
+      "evidence": {
+        "file": "src/shared-kernel/masterData/masterDataWatcher.ts",
+        "lineStart": 36,
+        "lineEnd": 118
+      }
+    },
+    {
+      "id": "sk_masterDataVersion",
+      "label": "bumpMasterDataVersion()",
+      "kind": "service",
+      "boundary": "infra",
+      "evidence": {
+        "file": "src/shared-kernel/masterData/masterDataVersion.ts",
+        "lineStart": 14,
+        "lineEnd": 16
+      }
+    },
+    {
+      "id": "env_mongo",
+      "label": "env: MONGO_URI / MONGO_APP_*(+_LOG)",
       "kind": "env",
       "boundary": "infra",
       "evidence": {
         "file": "src/config/env.ts",
-        "lineStart": 7,
-        "lineEnd": 53
+        "lineStart": 9,
+        "lineEnd": 15
       }
     },
     {
-      "id": "ext-google",
-      "label": "Google OAuth(GIS/Authorization Code)",
-      "kind": "external",
+      "id": "env_redis",
+      "label": "env: REDIS_URL / REDIS_PASSWORD / REDIS_KEY_PREFIX",
+      "kind": "env",
       "boundary": "infra",
       "evidence": {
-        "file": "src/contexts/auth/infrastructure/googleAuth.ts",
-        "lineStart": 26,
-        "lineEnd": 76
+        "file": "src/config/env.ts",
+        "lineStart": 16,
+        "lineEnd": 19
       }
     },
     {
-      "id": "ext-facebook",
-      "label": "Facebook Graph API",
-      "kind": "external",
+      "id": "env_google",
+      "label": "env: GOOGLE_CLIENT_ID / _SECRET / _REDIRECT_URI / GOOGLE_AUTH_FLOW",
+      "kind": "env",
       "boundary": "infra",
       "evidence": {
-        "file": "src/contexts/auth/infrastructure/facebookAuth.ts",
-        "lineStart": 17,
-        "lineEnd": 65
+        "file": "src/config/env.ts",
+        "lineStart": 21,
+        "lineEnd": 27
       }
     },
     {
-      "id": "ext-gmplatform",
-      "label": "gm_platform(운영 콘솔, X-API-Key로 호출)",
-      "kind": "external",
+      "id": "env_facebook",
+      "label": "env: FACEBOOK_APP_ID / _APP_SECRET / _REDIRECT_URI",
+      "kind": "env",
       "boundary": "infra",
       "evidence": {
-        "file": "src/contexts/gm/routes/gmRoutes.ts",
-        "lineStart": 172,
-        "lineEnd": 190
+        "file": "src/config/env.ts",
+        "lineStart": 28,
+        "lineEnd": 31
       }
     },
     {
-      "id": "ext-couponplatform",
-      "label": "coupon_platform S2S API(reserve/confirm)",
-      "kind": "external",
+      "id": "env_app",
+      "label": "env: SESSION_TTL_SEC / INVENTORY_SLOT_CAP / SQUAD_MAX_SIZE",
+      "kind": "env",
       "boundary": "infra",
       "evidence": {
-        "file": "src/contexts/coupon/infrastructure/couponS2sClient.ts",
-        "lineStart": 1,
-        "lineEnd": 43
+        "file": "src/config/env.ts",
+        "lineStart": 32,
+        "lineEnd": 40
       }
     },
     {
-      "id": "gm-route",
-      "label": "gmRoutes(/gm/*, X-API-Key 인증, POST 전용 21개 엔드포인트)",
-      "kind": "route",
-      "boundary": "gm",
+      "id": "env_batch",
+      "label": "env: MAILBOX_CLEANUP_CRON / _RETENTION_MONTHS / COUPON_RECONCILE_CRON",
+      "kind": "env",
+      "boundary": "infra",
       "evidence": {
-        "file": "src/contexts/gm/routes/gmRoutes.ts",
-        "lineStart": 191,
-        "lineEnd": 306
+        "file": "src/config/env.ts",
+        "lineStart": 34,
+        "lineEnd": 50
+      }
+    },
+    {
+      "id": "env_gm",
+      "label": "env: GM_PLATFORM_API_KEY",
+      "kind": "env",
+      "boundary": "infra",
+      "evidence": {
+        "file": "src/config/env.ts",
+        "lineStart": 41,
+        "lineEnd": 42
+      }
+    },
+    {
+      "id": "env_coupon",
+      "label": "env: COUPON_PLATFORM_BASE_URL / _API_KEY / _API_SECRET / COUPON_CONFIRM_RETRY_DELAYS_MS",
+      "kind": "env",
+      "boundary": "infra",
+      "evidence": {
+        "file": "src/config/env.ts",
+        "lineStart": 43,
+        "lineEnd": 52
+      }
+    },
+    {
+      "id": "auth_sessionStore",
+      "label": "sessionStore\n1계정 1세션",
+      "kind": "repository",
+      "boundary": "auth",
+      "evidence": {
+        "file": "src/contexts/auth/infrastructure/sessionStore.ts",
+        "lineStart": 18,
+        "lineEnd": 57
+      }
+    },
+    {
+      "id": "player_repo",
+      "label": "MongoPlayerRepository\n(version 낙관적 락)",
+      "kind": "repository",
+      "boundary": "player",
+      "evidence": {
+        "file": "src/contexts/player/infrastructure/mongoPlayerRepository.ts",
+        "lineStart": 73,
+        "lineEnd": 209
       }
     }
   ],
   "edges": [
     {
-      "from": "idx",
-      "to": "infra-mongo",
+      "from": "boot_index",
+      "to": "infra_mongo",
       "label": "connectMongo()"
     },
     {
-      "from": "idx",
-      "to": "infra-mongolog",
-      "label": "connectMongoLog()"
+      "from": "boot_index",
+      "to": "infra_mongoLog",
+      "label": "connectMongoLog()/ensureLogIndexes()"
     },
     {
-      "from": "idx",
-      "to": "infra-redis",
+      "from": "boot_index",
+      "to": "infra_redis",
       "label": "connectRedis()"
     },
     {
-      "from": "idx",
-      "to": "infra-masterdata-cache",
+      "from": "boot_index",
+      "to": "sk_masterDataCache",
       "label": "loadAll()"
     },
     {
-      "from": "idx",
-      "to": "infra-masterdata-watcher",
-      "label": "startMasterDataWatch/Polling"
+      "from": "boot_index",
+      "to": "sk_masterDataWatcher",
+      "label": "watch/polling 시작"
     },
     {
-      "from": "idx",
-      "to": "ext-couponplatform",
-      "label": "createCouponS2sClient()"
+      "from": "boot_index",
+      "to": "env_batch",
+      "label": "크론 표현식"
     },
     {
-      "from": "srv",
-      "to": "infra-dbhealthgate",
+      "from": "boot_seed",
+      "to": "infra_mongo",
+      "label": "master_* 시드"
+    },
+    {
+      "from": "boot_seed",
+      "to": "sk_masterDataVersion",
+      "label": "버전 bump"
+    },
+    {
+      "from": "boot_server",
+      "to": "sk_requestLogger",
       "label": "app.use"
     },
     {
-      "from": "ext-gmplatform",
-      "to": "gm-route",
-      "label": "X-API-Key로 POST /gm/* 호출"
+      "from": "boot_server",
+      "to": "sk_dbHealthGate",
+      "label": "app.use(/health 뒤)"
+    },
+    {
+      "from": "boot_server",
+      "to": "sk_errorHandler",
+      "label": "app.use"
+    },
+    {
+      "from": "infra_mongo",
+      "to": "env_mongo",
+      "label": "config"
+    },
+    {
+      "from": "infra_mongoLog",
+      "to": "env_mongo",
+      "label": "config(_LOG)"
+    },
+    {
+      "from": "infra_redis",
+      "to": "env_redis",
+      "label": "config"
+    },
+    {
+      "from": "sk_requestLogger",
+      "to": "infra_logger",
+      "label": "요청/응답 로깅"
+    },
+    {
+      "from": "sk_errorHandler",
+      "to": "infra_logger",
+      "label": "에러 로깅"
+    },
+    {
+      "from": "sk_dbHealthGate",
+      "to": "infra_mongo",
+      "label": "isMongoHealthy()"
+    },
+    {
+      "from": "sk_dbHealthGate",
+      "to": "infra_redis",
+      "label": "isRedisHealthy()"
+    },
+    {
+      "from": "sk_requireAuth",
+      "to": "auth_sessionStore",
+      "label": "resolveSession()"
+    },
+    {
+      "from": "sk_requireAuth",
+      "to": "sk_dailyActive",
+      "label": "markDailyActive()"
+    },
+    {
+      "from": "sk_dailyActive",
+      "to": "infra_mongoLog",
+      "label": "stats_daily_active_players"
+    },
+    {
+      "from": "sk_auditLog",
+      "to": "infra_mongoLog",
+      "label": "log_* / attempts_*"
+    },
+    {
+      "from": "sk_optimistic",
+      "to": "sk_redisLock",
+      "label": "withPlayerLock()"
+    },
+    {
+      "from": "sk_optimistic",
+      "to": "player_repo",
+      "label": "findById/save"
+    },
+    {
+      "from": "sk_redisLock",
+      "to": "infra_redis",
+      "label": "SET NX PX / 해제 eval"
+    },
+    {
+      "from": "sk_batchRunGuard",
+      "to": "infra_mongo",
+      "label": "system_batch_runs"
+    },
+    {
+      "from": "sk_masterDataWatcher",
+      "to": "sk_masterDataCache",
+      "label": "reload()"
+    },
+    {
+      "from": "sk_masterDataWatcher",
+      "to": "infra_mongo",
+      "label": "db.watch() / master_data_meta"
+    },
+    {
+      "from": "sk_masterDataCache",
+      "to": "infra_mongo",
+      "label": "master_* 적재"
+    },
+    {
+      "from": "sk_masterDataVersion",
+      "to": "infra_mongo",
+      "label": "master_data_meta $inc"
+    },
+    {
+      "from": "sk_gmApiKeyAuth",
+      "to": "env_gm",
+      "label": "timingSafeEqual 비교"
     }
   ]
 }

@@ -1,155 +1,226 @@
 {
   "name": "enhance-or-bust-bootstrap",
-  "commit": "9c88667",
-  "generatedAt": "2026-09-28T00:00:00Z",
+  "commit": "e2677ff",
+  "generatedAt": "2026-12-17T00:00:00+09:00",
   "boundaries": [
     {
       "id": "bootstrap",
-      "label": "부트스트랩"
+      "label": "부트스트랩(프로세스/서버 조립/배치)"
     },
     {
       "id": "infra",
-      "label": "공용 인프라 · 외부 연동"
+      "label": "공용 인프라(shared-kernel/infra/env)"
     },
     {
       "id": "player",
-      "label": "Player — Inventory/Progression/Economy"
+      "label": "플레이어(Player 애그리게잇)"
     },
     {
       "id": "mailbox",
-      "label": "Mailbox — 우편"
+      "label": "우편(Mailbox)"
     },
     {
       "id": "coupon",
-      "label": "Coupon — 쿠폰 연동"
+      "label": "쿠폰(coupon_platform 연동)"
     },
     {
       "id": "attendance",
-      "label": "Attendance — 출석보상"
+      "label": "출석부(Attendance)"
     },
     {
       "id": "auth",
-      "label": "Auth — 인증"
+      "label": "인증(Auth)"
     },
     {
       "id": "gm",
-      "label": "GM — 운영툴 연동"
+      "label": "GM 운영(gm_platform 연동)"
     },
     {
       "id": "enhancement",
-      "label": "Enhancement — 강화"
+      "label": "강화(Enhancement)"
     },
     {
       "id": "synthesis",
-      "label": "Synthesis — 합성"
+      "label": "합성(Synthesis)"
+    },
+    {
+      "id": "randomBox",
+      "label": "랜덤박스(RandomBox)"
     },
     {
       "id": "battleStage",
-      "label": "Battle-Stage — 전투 판정"
+      "label": "전투-스테이지(Battle-Stage)"
     }
   ],
   "nodes": [
     {
-      "id": "idx",
-      "label": "index.ts (프로세스 부트스트랩)",
+      "id": "boot_index",
+      "label": "index.ts\n부팅·종료 시퀀스",
       "kind": "entrypoint",
       "boundary": "bootstrap",
       "evidence": {
         "file": "src/index.ts",
-        "lineStart": 1,
-        "lineEnd": 79
+        "lineStart": 39,
+        "lineEnd": 99
       }
     },
     {
-      "id": "srv",
-      "label": "server.ts (createServer, 라우트 조립)",
+      "id": "boot_server",
+      "label": "createServer()\nExpress 조립(json 5mb)",
       "kind": "entrypoint",
       "boundary": "bootstrap",
       "evidence": {
         "file": "src/server.ts",
-        "lineStart": 33,
-        "lineEnd": 67
+        "lineStart": 36,
+        "lineEnd": 73
       }
     },
     {
-      "id": "infra-mongo",
-      "label": "MongoDB 앱 DB 클라이언트",
+      "id": "boot_seed",
+      "label": "seedMasterData.ts\n마스터데이터 시드 스크립트",
+      "kind": "entrypoint",
+      "boundary": "bootstrap",
+      "evidence": {
+        "file": "src/scripts/seedMasterData.ts",
+        "lineStart": 27,
+        "lineEnd": 116
+      }
+    },
+    {
+      "id": "cron_mailbox",
+      "label": "크론: 만료 우편 정리",
+      "kind": "other",
+      "boundary": "bootstrap",
+      "evidence": {
+        "file": "src/index.ts",
+        "lineStart": 70,
+        "lineEnd": 74
+      }
+    },
+    {
+      "id": "cron_coupon",
+      "label": "크론: 쿠폰 confirm 재처리",
+      "kind": "other",
+      "boundary": "bootstrap",
+      "evidence": {
+        "file": "src/index.ts",
+        "lineStart": 76,
+        "lineEnd": 81
+      }
+    },
+    {
+      "id": "infra_mongo",
+      "label": "MongoDB 메인 DB\nmongo.ts(isMongoHealthy)",
       "kind": "infra",
       "boundary": "infra",
       "evidence": {
         "file": "src/infra/mongo.ts",
         "lineStart": 14,
-        "lineEnd": 56
+        "lineEnd": 59
       }
     },
     {
-      "id": "infra-mongolog",
-      "label": "MongoDB 로그 DB 클라이언트",
+      "id": "infra_mongoLog",
+      "label": "MongoDB 로그 DB\nmongoLog.ts",
       "kind": "infra",
       "boundary": "infra",
       "evidence": {
         "file": "src/infra/mongoLog.ts",
         "lineStart": 15,
-        "lineEnd": 41
+        "lineEnd": 53
       }
     },
     {
-      "id": "infra-redis",
-      "label": "Redis 클라이언트(redisCall/isRedisHealthy)",
+      "id": "infra_redis",
+      "label": "Redis\nredis.ts(isRedisHealthy/redisCall)",
       "kind": "infra",
       "boundary": "infra",
       "evidence": {
         "file": "src/infra/redis.ts",
         "lineStart": 30,
-        "lineEnd": 97
+        "lineEnd": 122
       }
     },
     {
-      "id": "infra-masterdata-cache",
-      "label": "마스터데이터 캐시 싱글톤",
-      "kind": "infra",
+      "id": "sk_requestLogger",
+      "label": "requestId/requestLogger",
+      "kind": "other",
+      "boundary": "infra",
+      "evidence": {
+        "file": "src/shared-kernel/requestLogger.ts",
+        "lineStart": 11,
+        "lineEnd": 35
+      }
+    },
+    {
+      "id": "sk_dbHealthGate",
+      "label": "dbHealthGate\n다운 시 즉시 503",
+      "kind": "other",
+      "boundary": "infra",
+      "evidence": {
+        "file": "src/shared-kernel/dbHealthGate.ts",
+        "lineStart": 21,
+        "lineEnd": 29
+      }
+    },
+    {
+      "id": "sk_errorHandler",
+      "label": "errorHandler/asyncHandler",
+      "kind": "other",
+      "boundary": "infra",
+      "evidence": {
+        "file": "src/shared-kernel/errorHandler.ts",
+        "lineStart": 13,
+        "lineEnd": 48
+      }
+    },
+    {
+      "id": "sk_masterDataCache",
+      "label": "masterDataCache\n마스터데이터 싱글톤 캐시",
+      "kind": "service",
       "boundary": "infra",
       "evidence": {
         "file": "src/shared-kernel/masterData/masterDataCache.ts",
-        "lineStart": 36,
-        "lineEnd": 295
+        "lineStart": 40,
+        "lineEnd": 387
       }
     },
     {
-      "id": "infra-masterdata-watcher",
-      "label": "Change Stream/폴링 워처",
-      "kind": "infra",
+      "id": "sk_masterDataWatcher",
+      "label": "masterDataWatcher\nChange Stream + 폴링",
+      "kind": "service",
       "boundary": "infra",
       "evidence": {
         "file": "src/shared-kernel/masterData/masterDataWatcher.ts",
         "lineStart": 36,
-        "lineEnd": 116
+        "lineEnd": 118
       }
     },
     {
-      "id": "infra-dbhealthgate",
-      "label": "dbHealthGate 서킷브레이커 미들웨어",
-      "kind": "infra",
+      "id": "sk_masterDataVersion",
+      "label": "bumpMasterDataVersion()",
+      "kind": "service",
       "boundary": "infra",
       "evidence": {
-        "file": "src/shared-kernel/dbHealthGate.ts",
-        "lineStart": 21
+        "file": "src/shared-kernel/masterData/masterDataVersion.ts",
+        "lineStart": 14,
+        "lineEnd": 16
       }
     },
     {
-      "id": "ext-couponplatform",
-      "label": "coupon_platform S2S API(reserve/confirm)",
-      "kind": "external",
+      "id": "env_batch",
+      "label": "env: MAILBOX_CLEANUP_CRON / _RETENTION_MONTHS / COUPON_RECONCILE_CRON",
+      "kind": "env",
       "boundary": "infra",
       "evidence": {
-        "file": "src/contexts/coupon/infrastructure/couponS2sClient.ts",
-        "lineStart": 1,
-        "lineEnd": 43
+        "file": "src/config/env.ts",
+        "lineStart": 34,
+        "lineEnd": 50
       }
     },
     {
-      "id": "auth-route",
-      "label": "authRoutes(/auth/*)",
+      "id": "auth_routes",
+      "label": "authRoutes\n/auth/config, /auth/google, /auth/:provider/login|callback,\n/auth/register/pending|complete, /auth/logout",
       "kind": "route",
       "boundary": "auth",
       "evidence": {
@@ -159,8 +230,8 @@
       }
     },
     {
-      "id": "player-route",
-      "label": "playerRoutes(GET /player/me)",
+      "id": "player_routes",
+      "label": "playerRoutes\nGET /player/me",
       "kind": "route",
       "boundary": "player",
       "evidence": {
@@ -170,18 +241,19 @@
       }
     },
     {
-      "id": "player-repo",
-      "label": "MongoPlayerRepository(낙관적 락)",
+      "id": "player_repo",
+      "label": "MongoPlayerRepository\n(version 낙관적 락)",
       "kind": "repository",
       "boundary": "player",
       "evidence": {
         "file": "src/contexts/player/infrastructure/mongoPlayerRepository.ts",
-        "lineStart": 73
+        "lineStart": 73,
+        "lineEnd": 209
       }
     },
     {
-      "id": "enh-route",
-      "label": "enhancementRoutes(POST /enhancement/:cardId)",
+      "id": "enh_routes",
+      "label": "enhancementRoutes\nPOST /enhancement/:cardId",
       "kind": "route",
       "boundary": "enhancement",
       "evidence": {
@@ -191,8 +263,8 @@
       }
     },
     {
-      "id": "syn-route",
-      "label": "synthesisRoutes(/synthesis/*)",
+      "id": "syn_routes",
+      "label": "synthesisRoutes\nPOST /synthesis/grade-upgrade\nPOST /synthesis/enhance-material",
       "kind": "route",
       "boundary": "synthesis",
       "evidence": {
@@ -202,8 +274,19 @@
       }
     },
     {
-      "id": "bs-route",
-      "label": "battleStageRoutes(POST /battle-stage/:stageId/clear)",
+      "id": "rb_routes",
+      "label": "randomBoxRoutes\nPOST /random-box/grade-rate/:boxId/draw\nPOST /random-box/custom/:boxId/draw",
+      "kind": "route",
+      "boundary": "randomBox",
+      "evidence": {
+        "file": "src/contexts/randomBox/routes/randomBoxRoutes.ts",
+        "lineStart": 14,
+        "lineEnd": 29
+      }
+    },
+    {
+      "id": "bs_routes",
+      "label": "battleStageRoutes\nPOST /battle-stage/:stageId/clear",
       "kind": "route",
       "boundary": "battleStage",
       "evidence": {
@@ -213,8 +296,8 @@
       }
     },
     {
-      "id": "mb-route",
-      "label": "mailboxRoutes(/mailbox/*)",
+      "id": "mb_routes",
+      "label": "mailboxRoutes\nGET /mailbox, POST /mailbox/:mailId/claim,\nDELETE /mailbox/:mailId",
       "kind": "route",
       "boundary": "mailbox",
       "evidence": {
@@ -224,8 +307,19 @@
       }
     },
     {
-      "id": "mb-cleanup",
-      "label": "mailboxCleanupService.runMailboxCleanupJob(월간 배치)",
+      "id": "mb_repo",
+      "label": "MongoMailboxRepository\n(수령 시 멀티도큐먼트 트랜잭션)",
+      "kind": "repository",
+      "boundary": "mailbox",
+      "evidence": {
+        "file": "src/contexts/mailbox/infrastructure/mongoMailboxRepository.ts",
+        "lineStart": 36,
+        "lineEnd": 163
+      }
+    },
+    {
+      "id": "mb_cleanup",
+      "label": "runMailboxCleanupJob()\n만료 우편 정리 배치",
       "kind": "service",
       "boundary": "mailbox",
       "evidence": {
@@ -235,19 +329,8 @@
       }
     },
     {
-      "id": "mb-repo",
-      "label": "MongoMailboxRepository(claim은 멀티도큐먼트 트랜잭션)",
-      "kind": "repository",
-      "boundary": "mailbox",
-      "evidence": {
-        "file": "src/contexts/mailbox/infrastructure/mongoMailboxRepository.ts",
-        "lineStart": 35,
-        "lineEnd": 40
-      }
-    },
-    {
-      "id": "cp-route",
-      "label": "couponRoutes(POST /coupon/redeem)",
+      "id": "cp_routes",
+      "label": "couponRoutes\nPOST /coupon/redeem",
       "kind": "route",
       "boundary": "coupon",
       "evidence": {
@@ -257,8 +340,8 @@
       }
     },
     {
-      "id": "cp-service",
-      "label": "couponService(redeemCoupon/reconcileUnconfirmedCoupons)",
+      "id": "cp_service",
+      "label": "couponService\nredeemCoupon / reconcileUnconfirmedCoupons",
       "kind": "service",
       "boundary": "coupon",
       "evidence": {
@@ -268,19 +351,19 @@
       }
     },
     {
-      "id": "cp-repo",
-      "label": "couponRedemptionStore(player_coupon, reserve→mail→confirm 상태 기록)",
+      "id": "cp_store",
+      "label": "couponRedemptionStore\nplayer_coupon",
       "kind": "repository",
       "boundary": "coupon",
       "evidence": {
         "file": "src/contexts/coupon/infrastructure/couponRedemptionStore.ts",
-        "lineStart": 11,
-        "lineEnd": 28
+        "lineStart": 46,
+        "lineEnd": 94
       }
     },
     {
-      "id": "att-route",
-      "label": "attendanceRoutes(GET /attendance, POST /attendance/:defId/catchup)",
+      "id": "at_routes",
+      "label": "attendanceRoutes\nGET /attendance\nPOST /attendance/:defId/catchup",
       "kind": "route",
       "boundary": "attendance",
       "evidence": {
@@ -290,143 +373,226 @@
       }
     },
     {
-      "id": "att-store",
-      "label": "attendanceStore(출석 인스턴스/정의 컬렉션 4종)",
+      "id": "at_store",
+      "label": "attendanceStore\nplayer_attendance / master_attendance_*",
       "kind": "repository",
       "boundary": "attendance",
       "evidence": {
         "file": "src/contexts/attendance/infrastructure/attendanceStore.ts",
         "lineStart": 16,
-        "lineEnd": 50
+        "lineEnd": 353
       }
     },
     {
-      "id": "gm-route",
-      "label": "gmRoutes(/gm/*, X-API-Key 인증, POST 전용 21개 엔드포인트)",
+      "id": "gm_routes_player",
+      "label": "GM 플레이어/지급\n/gm/get-player, get-player-cards, grant-mail",
       "kind": "route",
       "boundary": "gm",
       "evidence": {
         "file": "src/contexts/gm/routes/gmRoutes.ts",
-        "lineStart": 191,
-        "lineEnd": 306
+        "lineStart": 595,
+        "lineEnd": 624
+      }
+    },
+    {
+      "id": "gm_routes_master",
+      "label": "GM 마스터데이터 조회/저장\n/gm/get-*·save-* (카드·등급·강화·합성·스테이지·드랍·랜덤박스 4종)",
+      "kind": "route",
+      "boundary": "gm",
+      "evidence": {
+        "file": "src/contexts/gm/routes/gmRoutes.ts",
+        "lineStart": 626,
+        "lineEnd": 715
+      }
+    },
+    {
+      "id": "gm_routes_attendance",
+      "label": "GM 출석부\n/gm/get-attendance-*, save-attendance-*",
+      "kind": "route",
+      "boundary": "gm",
+      "evidence": {
+        "file": "src/contexts/gm/routes/gmRoutes.ts",
+        "lineStart": 717,
+        "lineEnd": 745
+      }
+    },
+    {
+      "id": "gm_routes_logs",
+      "label": "GM 감사 로그 조회 6종\n/gm/get-*-logs",
+      "kind": "route",
+      "boundary": "gm",
+      "evidence": {
+        "file": "src/contexts/gm/routes/gmRoutes.ts",
+        "lineStart": 747,
+        "lineEnd": 776
       }
     }
   ],
   "edges": [
     {
-      "from": "idx",
-      "to": "infra-mongo",
+      "from": "boot_index",
+      "to": "infra_mongo",
       "label": "connectMongo()"
     },
     {
-      "from": "idx",
-      "to": "infra-mongolog",
-      "label": "connectMongoLog()"
+      "from": "boot_index",
+      "to": "infra_mongoLog",
+      "label": "connectMongoLog()/ensureLogIndexes()"
     },
     {
-      "from": "idx",
-      "to": "infra-redis",
+      "from": "boot_index",
+      "to": "infra_redis",
       "label": "connectRedis()"
     },
     {
-      "from": "idx",
-      "to": "infra-masterdata-cache",
+      "from": "boot_index",
+      "to": "sk_masterDataCache",
       "label": "loadAll()"
     },
     {
-      "from": "idx",
-      "to": "infra-masterdata-watcher",
-      "label": "startMasterDataWatch/Polling"
+      "from": "boot_index",
+      "to": "sk_masterDataWatcher",
+      "label": "watch/polling 시작"
     },
     {
-      "from": "idx",
-      "to": "player-repo",
-      "label": "new MongoPlayerRepository(db)"
+      "from": "boot_index",
+      "to": "player_repo",
+      "label": "ensureIndexes()"
     },
     {
-      "from": "idx",
-      "to": "mb-repo",
-      "label": "new MongoMailboxRepository(db)"
+      "from": "boot_index",
+      "to": "mb_repo",
+      "label": "ensureIndexes()"
     },
     {
-      "from": "idx",
-      "to": "cp-repo",
-      "label": "ensureCouponRedemptionIndexes(db)"
+      "from": "boot_index",
+      "to": "cp_store",
+      "label": "ensureCouponRedemptionIndexes()"
     },
     {
-      "from": "idx",
-      "to": "att-store",
-      "label": "ensureAttendanceIndexes(db)"
+      "from": "boot_index",
+      "to": "at_store",
+      "label": "ensureAttendanceIndexes()"
     },
     {
-      "from": "idx",
-      "to": "srv",
-      "label": "createServer(...)"
+      "from": "boot_index",
+      "to": "boot_server",
+      "label": "createServer()"
     },
     {
-      "from": "idx",
-      "to": "mb-cleanup",
-      "label": "cron(매월 1일)"
+      "from": "boot_index",
+      "to": "cron_mailbox",
+      "label": "cron.schedule"
     },
     {
-      "from": "idx",
-      "to": "cp-service",
-      "label": "cron(매일 새벽4시) reconcileUnconfirmedCoupons"
+      "from": "boot_index",
+      "to": "cron_coupon",
+      "label": "cron.schedule"
     },
     {
-      "from": "idx",
-      "to": "ext-couponplatform",
-      "label": "createCouponS2sClient()"
+      "from": "boot_index",
+      "to": "env_batch",
+      "label": "크론 표현식"
     },
     {
-      "from": "srv",
-      "to": "infra-dbhealthgate",
+      "from": "cron_mailbox",
+      "to": "mb_cleanup",
+      "label": "runMailboxCleanupJob()"
+    },
+    {
+      "from": "cron_coupon",
+      "to": "cp_service",
+      "label": "reconcileUnconfirmedCoupons()"
+    },
+    {
+      "from": "boot_seed",
+      "to": "infra_mongo",
+      "label": "master_* 시드"
+    },
+    {
+      "from": "boot_seed",
+      "to": "sk_masterDataVersion",
+      "label": "버전 bump"
+    },
+    {
+      "from": "boot_server",
+      "to": "sk_requestLogger",
       "label": "app.use"
     },
     {
-      "from": "srv",
-      "to": "auth-route",
+      "from": "boot_server",
+      "to": "sk_dbHealthGate",
+      "label": "app.use(/health 뒤)"
+    },
+    {
+      "from": "boot_server",
+      "to": "sk_errorHandler",
       "label": "app.use"
     },
     {
-      "from": "srv",
-      "to": "gm-route",
-      "label": "app.use"
+      "from": "boot_server",
+      "to": "auth_routes",
+      "label": "mount"
     },
     {
-      "from": "srv",
-      "to": "enh-route",
-      "label": "app.use"
+      "from": "boot_server",
+      "to": "gm_routes_player",
+      "label": "mount(세션 라우터보다 먼저)"
     },
     {
-      "from": "srv",
-      "to": "syn-route",
-      "label": "app.use"
+      "from": "boot_server",
+      "to": "gm_routes_master",
+      "label": "mount"
     },
     {
-      "from": "srv",
-      "to": "bs-route",
-      "label": "app.use"
+      "from": "boot_server",
+      "to": "gm_routes_attendance",
+      "label": "mount"
     },
     {
-      "from": "srv",
-      "to": "mb-route",
-      "label": "app.use"
+      "from": "boot_server",
+      "to": "gm_routes_logs",
+      "label": "mount"
     },
     {
-      "from": "srv",
-      "to": "cp-route",
-      "label": "app.use"
+      "from": "boot_server",
+      "to": "enh_routes",
+      "label": "mount"
     },
     {
-      "from": "srv",
-      "to": "player-route",
-      "label": "app.use"
+      "from": "boot_server",
+      "to": "syn_routes",
+      "label": "mount"
     },
     {
-      "from": "srv",
-      "to": "att-route",
-      "label": "app.use"
+      "from": "boot_server",
+      "to": "rb_routes",
+      "label": "mount"
+    },
+    {
+      "from": "boot_server",
+      "to": "bs_routes",
+      "label": "mount"
+    },
+    {
+      "from": "boot_server",
+      "to": "mb_routes",
+      "label": "mount"
+    },
+    {
+      "from": "boot_server",
+      "to": "cp_routes",
+      "label": "mount"
+    },
+    {
+      "from": "boot_server",
+      "to": "player_routes",
+      "label": "mount"
+    },
+    {
+      "from": "boot_server",
+      "to": "at_routes",
+      "label": "mount"
     }
   ]
 }
