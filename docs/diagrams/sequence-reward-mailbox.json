@@ -1,0 +1,410 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "enhance-or-bust (강화하다 망함) — 스테이지 보상 → 우편 → 수령 시퀀스",
+    "output": "docs/diagrams/sequence-reward-mailbox.html",
+    "locale": "ko",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/trisakion0500/enhance-or-bust.git",
+      "provider": "github",
+      "revision": "9bc92003a291eed6feb66dd4c0157575c45eb8de"
+    }
+  },
+  "participants": [
+    {
+      "id": "browser",
+      "type": "frontend",
+      "label": "브라우저",
+      "sublabel": "battle.js · mailbox.js",
+      "sources": [
+        {
+          "path": "public/js/battle.js",
+          "line": 62,
+          "end_line": 62
+        },
+        {
+          "path": "public/js/mailbox.js",
+          "line": 37,
+          "end_line": 37
+        }
+      ]
+    },
+    {
+      "id": "routes",
+      "type": "backend",
+      "label": "라우트",
+      "sublabel": "battleStage · mailbox",
+      "sources": [
+        {
+          "path": "src/contexts/battleStage/routes/battleStageRoutes.ts",
+          "line": 24,
+          "end_line": 30
+        },
+        {
+          "path": "src/contexts/mailbox/routes/mailboxRoutes.ts",
+          "line": 25,
+          "end_line": 26
+        }
+      ]
+    },
+    {
+      "id": "battle",
+      "type": "backend",
+      "label": "전투 서비스",
+      "sublabel": "clearStage",
+      "sources": [
+        {
+          "path": "src/contexts/battleStage/application/battleStageService.ts",
+          "line": 82,
+          "end_line": 107
+        }
+      ]
+    },
+    {
+      "id": "retry",
+      "type": "backend",
+      "label": "낙관적 재시도",
+      "sublabel": "withOptimisticRetry",
+      "sources": [
+        {
+          "path": "src/shared-kernel/optimisticPlayerWrite.ts",
+          "line": 39,
+          "end_line": 66
+        }
+      ]
+    },
+    {
+      "id": "mailSvc",
+      "type": "backend",
+      "label": "우편 서비스",
+      "sublabel": "sendMail · claimMail",
+      "sources": [
+        {
+          "path": "src/contexts/mailbox/application/mailboxService.ts",
+          "line": 37,
+          "end_line": 70
+        },
+        {
+          "path": "src/contexts/mailbox/application/mailboxService.ts",
+          "line": 93,
+          "end_line": 97
+        }
+      ]
+    },
+    {
+      "id": "mailRepo",
+      "type": "backend",
+      "label": "우편 저장소",
+      "sublabel": "MongoMailboxRepository",
+      "sources": [
+        {
+          "path": "src/contexts/mailbox/infrastructure/mongoMailboxRepository.ts",
+          "line": 46,
+          "end_line": 60
+        },
+        {
+          "path": "src/contexts/mailbox/infrastructure/mongoMailboxRepository.ts",
+          "line": 75,
+          "end_line": 144
+        }
+      ]
+    },
+    {
+      "id": "mongo",
+      "type": "database",
+      "label": "MongoDB",
+      "sublabel": "player · player_mailbox",
+      "sources": [
+        {
+          "path": "src/contexts/player/infrastructure/mongoPlayerRepository.ts",
+          "line": 112,
+          "end_line": 121
+        },
+        {
+          "path": "src/contexts/mailbox/infrastructure/mongoMailboxRepository.ts",
+          "line": 47,
+          "end_line": 47
+        }
+      ]
+    }
+  ],
+  "segments": [
+    {
+      "from": 148,
+      "to": 464,
+      "label": "발송 ① 낙관적 재시도 루프 — sourceId 고정"
+    },
+    {
+      "from": 470,
+      "to": 722,
+      "label": "발송 ② 저장 성공 후 1회 — 멱등 발송"
+    },
+    {
+      "from": 736,
+      "to": 1088,
+      "label": "수령 — player_mailbox + player 트랜잭션"
+    }
+  ],
+  "messages": [
+    {
+      "id": "r-post",
+      "from": "browser",
+      "to": "routes",
+      "y": 160,
+      "label": "POST /battle-stage/:stageId/clear",
+      "variant": "emphasis"
+    },
+    {
+      "id": "r-clear",
+      "from": "routes",
+      "to": "battle",
+      "y": 192,
+      "label": "clearStage(stageId, squad)"
+    },
+    {
+      "id": "r-retry",
+      "from": "battle",
+      "to": "retry",
+      "y": 224,
+      "label": "sourceId = randomUUID() 1회 → withOptimisticRetry"
+    },
+    {
+      "id": "r-find",
+      "from": "retry",
+      "to": "mongo",
+      "y": 256,
+      "label": "findById — 애그리게잇 루트 (Redis 락 안)"
+    },
+    {
+      "id": "r-doc",
+      "from": "mongo",
+      "to": "retry",
+      "y": 288,
+      "label": "player (version v)",
+      "variant": "return"
+    },
+    {
+      "id": "r-apply",
+      "from": "retry",
+      "to": "battle",
+      "y": 320,
+      "label": "apply — 서버 전투 시뮬레이션"
+    },
+    {
+      "id": "r-lose",
+      "from": "battle",
+      "to": "retry",
+      "y": 352,
+      "label": "패배면 shouldSave=false → 저장 생략",
+      "variant": "return"
+    },
+    {
+      "id": "r-save",
+      "from": "retry",
+      "to": "mongo",
+      "y": 384,
+      "label": "updateOne {version: v} — EXP · clearedStage",
+      "variant": "emphasis"
+    },
+    {
+      "id": "r-conflict",
+      "from": "mongo",
+      "to": "retry",
+      "y": 416,
+      "label": "matched 0 → CONFLICT, 재조회 (sourceId 그대로)",
+      "variant": "return"
+    },
+    {
+      "id": "r-saved",
+      "from": "mongo",
+      "to": "retry",
+      "y": 448,
+      "label": "matched 1 — 저장 성공",
+      "variant": "return"
+    },
+    {
+      "id": "r-onsaved",
+      "from": "retry",
+      "to": "battle",
+      "y": 480,
+      "label": "onSaved — 저장 성공 후 1회"
+    },
+    {
+      "id": "r-send",
+      "from": "battle",
+      "to": "mailSvc",
+      "y": 512,
+      "label": "sendMail(stage_clear, sourceId) — 상한 검사 없음",
+      "variant": "emphasis"
+    },
+    {
+      "id": "r-insert",
+      "from": "mailSvc",
+      "to": "mailRepo",
+      "y": 544,
+      "label": "insertMail(mail)"
+    },
+    {
+      "id": "r-insertone",
+      "from": "mailRepo",
+      "to": "mongo",
+      "y": 576,
+      "label": "insertOne player_mailbox",
+      "variant": "emphasis"
+    },
+    {
+      "id": "r-dup",
+      "from": "mongo",
+      "to": "mailRepo",
+      "y": 608,
+      "label": "E11000 (sourceType, sourceId) 중복",
+      "variant": "return"
+    },
+    {
+      "id": "r-inserted",
+      "from": "mailRepo",
+      "to": "mailSvc",
+      "y": 640,
+      "label": "true 신규 / false 멱등 스킵",
+      "variant": "return"
+    },
+    {
+      "id": "r-result",
+      "from": "battle",
+      "to": "routes",
+      "y": 672,
+      "label": "ClearStageResult",
+      "variant": "return"
+    },
+    {
+      "id": "r-200",
+      "from": "routes",
+      "to": "browser",
+      "y": 704,
+      "label": "200 전투 결과 (보상은 우편)",
+      "variant": "return"
+    },
+    {
+      "id": "c-post",
+      "from": "browser",
+      "to": "routes",
+      "y": 752,
+      "label": "POST /mailbox/:mailId/claim",
+      "variant": "emphasis"
+    },
+    {
+      "id": "c-claim",
+      "from": "routes",
+      "to": "mailSvc",
+      "y": 784,
+      "label": "claimMail(mailId)"
+    },
+    {
+      "id": "c-repo",
+      "from": "mailSvc",
+      "to": "mailRepo",
+      "y": 816,
+      "label": "claimMail(mailId, playerId)"
+    },
+    {
+      "id": "c-tx",
+      "from": "mailRepo",
+      "to": "mongo",
+      "y": 848,
+      "label": "startSession · withTransaction",
+      "variant": "emphasis"
+    },
+    {
+      "id": "c-check",
+      "from": "mailRepo",
+      "to": "mongo",
+      "y": 880,
+      "label": "우편 조회 — 7001 없음 · 7002 수령됨 · 7003 만료"
+    },
+    {
+      "id": "c-cap",
+      "from": "mailRepo",
+      "to": "mongo",
+      "y": 912,
+      "label": "카드 첨부 시만: player 조회, 보유 + 신규 > 200?"
+    },
+    {
+      "id": "c-full",
+      "from": "mongo",
+      "to": "mailRepo",
+      "y": 944,
+      "label": "초과 → INVENTORY_FULL(7004), 롤백 · 미수령 유지",
+      "variant": "return"
+    },
+    {
+      "id": "c-grant",
+      "from": "mailRepo",
+      "to": "mongo",
+      "y": 976,
+      "label": "player $inc 재화 · version, $push 카드",
+      "variant": "emphasis"
+    },
+    {
+      "id": "c-commit",
+      "from": "mailRepo",
+      "to": "mongo",
+      "y": 1008,
+      "label": "player_mailbox claimedAt 설정 → 커밋",
+      "variant": "emphasis"
+    },
+    {
+      "id": "c-done",
+      "from": "mailSvc",
+      "to": "routes",
+      "y": 1040,
+      "label": "수령된 우편 (log_mailbox claim 기록)",
+      "variant": "return"
+    },
+    {
+      "id": "c-200",
+      "from": "routes",
+      "to": "browser",
+      "y": 1072,
+      "label": "200 수령 결과",
+      "variant": "return"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "멱등 발송 (코드 기준)",
+      "items": [
+        "sourceId는 재시도 루프 밖에서 한 번 생성 (battleStageService.ts:84)",
+        "sendMail은 저장 성공 뒤 onSaved에서 1회만 호출 — 재시도 중 insert가 반복되지 않는 구조 (optimisticPlayerWrite.ts:56-58)",
+        "그래도 (sourceType, sourceId) 유니크 인덱스가 중복을 E11000으로 막는 안전망 (mongoMailboxRepository.ts:47, 57)"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "\"시도 결과의 보상은 상한과 무관하게 지급\"이 반영된 곳",
+      "items": [
+        "발송: sendMail은 금액만 검증하고 인벤토리 상한을 보지 않음 (mailboxService.ts:48-60)",
+        "진입: 전투 서비스에 상한 검사 없음 — 상한 검사 코드는 우편 수령과 랜덤박스 직접 뽑기 두 곳뿐",
+        "수령: 카드가 있을 때만 상한(INVENTORY_SLOT_CAP, 기본 200) 검증, 골드·강화석만이면 그대로 지급 (mongoMailboxRepository.ts:105-111)"
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "역할",
+      "items": [
+        "player 문서가 애그리게잇 루트, battleStage는 이 문서를 version 낙관적 락으로 쓰는 컨텍스트",
+        "수령의 player 갱신도 version을 +1 — 동시에 진행 중인 낙관적 저장은 CONFLICT로 재조회",
+        "우편에 담긴 랜덤박스는 수령 트랜잭션 안에서 뽑기 (이 그림에서는 생략)"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "알려진 한계",
+      "items": [
+        "player 저장(clearedStage·EXP) 성공 후 우편 insert가 중복 외 오류로 실패하면 보상이 발송되지 않고, 현재 복구 경로 없음 — 개선 예정: player 문서 안 아웃박스(pendingRewards)"
+      ]
+    }
+  ]
+}

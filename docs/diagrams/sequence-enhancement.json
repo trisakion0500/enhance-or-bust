@@ -1,0 +1,376 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "enhance-or-bust (강화하다 망함) — 강화 요청 시퀀스",
+    "output": "docs/diagrams/sequence-enhancement.html",
+    "locale": "ko",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/trisakion0500/enhance-or-bust.git",
+      "provider": "github",
+      "revision": "9bc92003a291eed6feb66dd4c0157575c45eb8de"
+    }
+  },
+  "participants": [
+    {
+      "id": "browser",
+      "type": "frontend",
+      "label": "브라우저",
+      "sublabel": "enhancement.js",
+      "sources": [
+        {
+          "path": "public/js/enhancement.js",
+          "line": 36,
+          "end_line": 36
+        },
+        {
+          "path": "public/js/api.js",
+          "line": 9,
+          "end_line": 9
+        }
+      ]
+    },
+    {
+      "id": "route",
+      "type": "backend",
+      "label": "강화 라우트",
+      "sublabel": "requireAuth",
+      "sources": [
+        {
+          "path": "src/contexts/enhancement/routes/enhancementRoutes.ts",
+          "line": 13,
+          "end_line": 20
+        },
+        {
+          "path": "src/shared-kernel/sessionAuth.ts",
+          "line": 18,
+          "end_line": 26
+        }
+      ]
+    },
+    {
+      "id": "service",
+      "type": "backend",
+      "label": "강화 서비스",
+      "sublabel": "enhanceCard",
+      "sources": [
+        {
+          "path": "src/contexts/enhancement/application/enhancementService.ts",
+          "line": 39,
+          "end_line": 47
+        },
+        {
+          "path": "src/contexts/enhancement/application/enhancementService.ts",
+          "line": 56,
+          "end_line": 96
+        }
+      ]
+    },
+    {
+      "id": "retry",
+      "type": "backend",
+      "label": "낙관적 재시도",
+      "sublabel": "withOptimisticRetry",
+      "sources": [
+        {
+          "path": "src/shared-kernel/optimisticPlayerWrite.ts",
+          "line": 7,
+          "end_line": 8
+        },
+        {
+          "path": "src/shared-kernel/optimisticPlayerWrite.ts",
+          "line": 39,
+          "end_line": 66
+        }
+      ]
+    },
+    {
+      "id": "lock",
+      "type": "backend",
+      "label": "플레이어 락",
+      "sublabel": "withPlayerLock",
+      "sources": [
+        {
+          "path": "src/shared-kernel/redisLock.ts",
+          "line": 7,
+          "end_line": 14
+        },
+        {
+          "path": "src/shared-kernel/redisLock.ts",
+          "line": 46,
+          "end_line": 67
+        }
+      ]
+    },
+    {
+      "id": "redis",
+      "type": "database",
+      "label": "Redis",
+      "sublabel": "세션 · 플레이어 락",
+      "sources": [
+        {
+          "path": "src/infra/redis.ts",
+          "line": 44,
+          "end_line": 50
+        },
+        {
+          "path": "src/shared-kernel/redisLock.ts",
+          "line": 53,
+          "end_line": 53
+        }
+      ]
+    },
+    {
+      "id": "mongo",
+      "type": "database",
+      "label": "MongoDB",
+      "sublabel": "player 문서",
+      "sources": [
+        {
+          "path": "src/contexts/player/infrastructure/mongoPlayerRepository.ts",
+          "line": 93,
+          "end_line": 93
+        },
+        {
+          "path": "src/contexts/player/infrastructure/mongoPlayerRepository.ts",
+          "line": 112,
+          "end_line": 121
+        }
+      ]
+    },
+    {
+      "id": "logdb",
+      "type": "database",
+      "label": "로그 DB",
+      "sublabel": "log_enhancement",
+      "sources": [
+        {
+          "path": "src/shared-kernel/auditLog.ts",
+          "line": 40,
+          "end_line": 49
+        }
+      ]
+    }
+  ],
+  "segments": [
+    {
+      "from": 148,
+      "to": 366,
+      "label": "요청 · 세션 인증 · 락 시도"
+    },
+    {
+      "from": 378,
+      "to": 470,
+      "label": "분기 A — 락 획득 실패"
+    },
+    {
+      "from": 482,
+      "to": 766,
+      "label": "분기 B — 재조회 → 판정 → version 조건부 저장"
+    },
+    {
+      "from": 778,
+      "to": 870,
+      "label": "로그 · 락 해제 · 응답"
+    }
+  ],
+  "messages": [
+    {
+      "id": "m-post",
+      "from": "browser",
+      "to": "route",
+      "y": 160,
+      "label": "POST /enhancement/:cardId",
+      "variant": "emphasis"
+    },
+    {
+      "id": "m-session",
+      "from": "route",
+      "to": "redis",
+      "y": 192,
+      "label": "세션 조회",
+      "variant": "security"
+    },
+    {
+      "id": "m-session-ok",
+      "from": "redis",
+      "to": "route",
+      "y": 224,
+      "label": "playerId",
+      "variant": "return"
+    },
+    {
+      "id": "m-enhance",
+      "from": "route",
+      "to": "service",
+      "y": 256,
+      "label": "enhanceCard(cardId)"
+    },
+    {
+      "id": "m-retry",
+      "from": "service",
+      "to": "retry",
+      "y": 288,
+      "label": "withOptimisticRetry(apply)"
+    },
+    {
+      "id": "m-lock",
+      "from": "retry",
+      "to": "lock",
+      "y": 320,
+      "label": "withPlayerLock(playerId)"
+    },
+    {
+      "id": "m-setnx",
+      "from": "lock",
+      "to": "redis",
+      "y": 352,
+      "label": "SET NX PX 5000 (최대 3회 · 50ms 간격)",
+      "variant": "emphasis"
+    },
+    {
+      "id": "m-nil",
+      "from": "redis",
+      "to": "lock",
+      "y": 392,
+      "label": "nil — 3회 모두 실패",
+      "variant": "return"
+    },
+    {
+      "id": "m-locked",
+      "from": "lock",
+      "to": "route",
+      "y": 424,
+      "label": "throw COMMON.LOCKED(1003)"
+    },
+    {
+      "id": "m-429",
+      "from": "route",
+      "to": "browser",
+      "y": 456,
+      "label": "429 즉시 거부",
+      "variant": "return"
+    },
+    {
+      "id": "m-ok",
+      "from": "redis",
+      "to": "lock",
+      "y": 496,
+      "label": "OK — 락 획득",
+      "variant": "return"
+    },
+    {
+      "id": "m-fn",
+      "from": "lock",
+      "to": "retry",
+      "y": 528,
+      "label": "fn() 실행"
+    },
+    {
+      "id": "m-find",
+      "from": "retry",
+      "to": "mongo",
+      "y": 560,
+      "label": "findById — 애그리게잇 루트"
+    },
+    {
+      "id": "m-doc",
+      "from": "mongo",
+      "to": "retry",
+      "y": 592,
+      "label": "player (version v)",
+      "variant": "return"
+    },
+    {
+      "id": "m-apply",
+      "from": "retry",
+      "to": "service",
+      "y": 624,
+      "label": "apply(player) — 서버 확률 판정"
+    },
+    {
+      "id": "m-result",
+      "from": "service",
+      "to": "retry",
+      "y": 656,
+      "label": "EnhanceResult",
+      "variant": "return"
+    },
+    {
+      "id": "m-save",
+      "from": "retry",
+      "to": "mongo",
+      "y": 688,
+      "label": "updateOne {version: v} · $inc version",
+      "variant": "emphasis"
+    },
+    {
+      "id": "m-conflict",
+      "from": "mongo",
+      "to": "retry",
+      "y": 720,
+      "label": "matched 0 → CONFLICT, 재조회 (최대 5회)",
+      "variant": "return"
+    },
+    {
+      "id": "m-saved",
+      "from": "mongo",
+      "to": "retry",
+      "y": 752,
+      "label": "matched 1 — 저장 성공",
+      "variant": "return"
+    },
+    {
+      "id": "m-audit",
+      "from": "retry",
+      "to": "logdb",
+      "y": 792,
+      "label": "onSaved: attempt 기록 (실패는 삼킴)"
+    },
+    {
+      "id": "m-release",
+      "from": "lock",
+      "to": "redis",
+      "y": 824,
+      "label": "finally: 토큰 일치 시 DEL (TTL 5초가 보험)"
+    },
+    {
+      "id": "m-200",
+      "from": "route",
+      "to": "browser",
+      "y": 856,
+      "label": "200 { result: 0, success, destroyed }",
+      "variant": "return"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "수치 (코드 기준)",
+      "items": [
+        "락 TTL 5000ms, 획득 시도 최대 3회 · 50ms 간격 (redisLock.ts:7-14)",
+        "낙관적 재시도 최대 5회 (optimisticPlayerWrite.ts:8)",
+        "락 실패 429 COMMON.LOCKED(1003), 재시도 소진 409 COMMON.CONFLICT(1002)"
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "역할",
+      "items": [
+        "player 문서가 애그리게잇 루트이고, enhancement는 이 문서를 version 낙관적 락으로 쓰는 컨텍스트",
+        "확률 판정은 서버 apply 안에서만 — successRate로 성공, 실패 시 destroyOnFailChance로 파괴. 클라이언트는 cardId만 보냄",
+        "Redis 락은 부하 최적화이고 정합성은 version 조건이 보장"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "그 밖의 실패",
+      "items": [
+        "카드 없음·최대 단계·재화 부족은 apply가 예외를 던져 저장 없이 종료",
+        "어느 경우든 락은 finally에서 해제",
+        "세션이 없으면 requireAuth가 AUTH.UNAUTHENTICATED(9002)로 거부"
+      ]
+    }
+  ]
+}

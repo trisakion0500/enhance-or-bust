@@ -1,0 +1,325 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "enhance-or-bust (강화하다 망함) — 기획 데이터 실시간 반영 (무중단)",
+    "output": "docs/diagrams/sequence-masterdata-hotreload.html",
+    "locale": "ko",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/trisakion0500/enhance-or-bust.git",
+      "provider": "github",
+      "revision": "9bc92003a291eed6feb66dd4c0157575c45eb8de"
+    }
+  },
+  "participants": [
+    {
+      "id": "gmplat",
+      "type": "external",
+      "label": "gm_platform",
+      "sublabel": "운영자 GM 툴",
+      "sources": [
+        {
+          "path": "src/shared-kernel/gmApiKeyAuth.ts",
+          "line": 18,
+          "end_line": 27
+        }
+      ]
+    },
+    {
+      "id": "writer",
+      "type": "backend",
+      "label": "마스터데이터 쓰기",
+      "sublabel": "GM 저장 API · seed",
+      "sources": [
+        {
+          "path": "src/contexts/gm/routes/gmRoutes.ts",
+          "line": 631,
+          "end_line": 742
+        },
+        {
+          "path": "src/shared-kernel/masterData/masterDataVersion.ts",
+          "line": 14,
+          "end_line": 15
+        },
+        {
+          "path": "src/scripts/seedMasterData.ts",
+          "line": 32,
+          "end_line": 32
+        }
+      ]
+    },
+    {
+      "id": "mongo",
+      "type": "database",
+      "label": "MongoDB",
+      "sublabel": "master_* · meta · state",
+      "sources": [
+        {
+          "path": "src/shared-kernel/masterData/masterDataWatcher.ts",
+          "line": 36,
+          "end_line": 43
+        }
+      ]
+    },
+    {
+      "id": "watcher",
+      "type": "backend",
+      "label": "Change Stream 워처",
+      "sublabel": "consumeChangeStream",
+      "sources": [
+        {
+          "path": "src/shared-kernel/masterData/masterDataWatcher.ts",
+          "line": 54,
+          "end_line": 91
+        }
+      ]
+    },
+    {
+      "id": "cache",
+      "type": "backend",
+      "label": "마스터데이터 캐시",
+      "sublabel": "reload · loadAll",
+      "sources": [
+        {
+          "path": "src/shared-kernel/masterData/masterDataCache.ts",
+          "line": 61,
+          "end_line": 71
+        },
+        {
+          "path": "src/shared-kernel/masterData/masterDataCache.ts",
+          "line": 173,
+          "end_line": 180
+        }
+      ]
+    },
+    {
+      "id": "poller",
+      "type": "backend",
+      "label": "폴링 폴백",
+      "sublabel": "pollOnce",
+      "sources": [
+        {
+          "path": "src/shared-kernel/masterData/masterDataWatcher.ts",
+          "line": 109,
+          "end_line": 111
+        },
+        {
+          "path": "src/shared-kernel/masterData/masterDataWatcher.ts",
+          "line": 125,
+          "end_line": 135
+        },
+        {
+          "path": "src/config/env.ts",
+          "line": 20,
+          "end_line": 20
+        }
+      ]
+    }
+  ],
+  "segments": [
+    {
+      "from": 148,
+      "to": 368,
+      "label": "정상 — 저장 → 이벤트 → 리로드 → resume token 저장"
+    },
+    {
+      "from": 376,
+      "to": 432,
+      "label": "콜백 실패"
+    },
+    {
+      "from": 440,
+      "to": 656,
+      "label": "스트림 끊김 — 지수 백오프 재연결"
+    },
+    {
+      "from": 664,
+      "to": 848,
+      "label": "폴링 — 놓친 이벤트 보정"
+    }
+  ],
+  "messages": [
+    {
+      "id": "g-save",
+      "from": "gmplat",
+      "to": "writer",
+      "y": 160,
+      "label": "POST /gm/save-* (X-API-Key)",
+      "variant": "security"
+    },
+    {
+      "id": "w-write",
+      "from": "writer",
+      "to": "mongo",
+      "y": 192,
+      "label": "master_* 저장 + meta version $inc",
+      "variant": "emphasis"
+    },
+    {
+      "id": "w-event",
+      "from": "mongo",
+      "to": "watcher",
+      "y": 224,
+      "label": "change event (ns.coll)",
+      "variant": "dashed"
+    },
+    {
+      "id": "w-reload",
+      "from": "watcher",
+      "to": "cache",
+      "y": 256,
+      "label": "reload(content)"
+    },
+    {
+      "id": "w-find",
+      "from": "cache",
+      "to": "mongo",
+      "y": 288,
+      "label": "컬렉션 전체 find + meta version"
+    },
+    {
+      "id": "w-docs",
+      "from": "mongo",
+      "to": "cache",
+      "y": 320,
+      "label": "docs · version",
+      "variant": "return"
+    },
+    {
+      "id": "w-token",
+      "from": "watcher",
+      "to": "mongo",
+      "y": 352,
+      "label": "resumeToken 저장 (이벤트마다)"
+    },
+    {
+      "id": "w-fail",
+      "from": "cache",
+      "to": "watcher",
+      "y": 408,
+      "label": "reload 실패 → catch · 로그, 다음 이벤트 계속",
+      "variant": "return"
+    },
+    {
+      "id": "d-error",
+      "from": "mongo",
+      "to": "watcher",
+      "y": 456,
+      "label": "스트림 오류 (연결 끊김 등)",
+      "variant": "dashed"
+    },
+    {
+      "id": "d-drop",
+      "from": "watcher",
+      "to": "mongo",
+      "y": 488,
+      "label": "NonResumable이면 토큰 삭제"
+    },
+    {
+      "id": "d-loadall",
+      "from": "watcher",
+      "to": "cache",
+      "y": 520,
+      "label": "└ loadAll() 13개 전체 재적재"
+    },
+    {
+      "id": "d-rewatch",
+      "from": "watcher",
+      "to": "mongo",
+      "y": 552,
+      "label": "1초 → 2초 → … 60초 후 watch(resumeAfter)",
+      "variant": "emphasis"
+    },
+    {
+      "id": "d-again",
+      "from": "mongo",
+      "to": "watcher",
+      "y": 584,
+      "label": "실패하면 간격 2배로 다시 예약",
+      "variant": "return"
+    },
+    {
+      "id": "d-ok",
+      "from": "mongo",
+      "to": "watcher",
+      "y": 616,
+      "label": "이벤트 수신 → 백오프 리셋",
+      "variant": "return"
+    },
+    {
+      "id": "p-meta",
+      "from": "poller",
+      "to": "mongo",
+      "y": 676,
+      "label": "5분마다 master_data_meta 조회"
+    },
+    {
+      "id": "p-meta-r",
+      "from": "mongo",
+      "to": "poller",
+      "y": 708,
+      "label": "content별 DB version",
+      "variant": "return"
+    },
+    {
+      "id": "p-get",
+      "from": "poller",
+      "to": "cache",
+      "y": 740,
+      "label": "getVersions()"
+    },
+    {
+      "id": "p-get-r",
+      "from": "cache",
+      "to": "poller",
+      "y": 772,
+      "label": "캐시 version",
+      "variant": "return"
+    },
+    {
+      "id": "p-reload",
+      "from": "poller",
+      "to": "cache",
+      "y": 804,
+      "label": "다르면 reload(content)",
+      "variant": "emphasis"
+    },
+    {
+      "id": "p-find",
+      "from": "cache",
+      "to": "mongo",
+      "y": 836,
+      "label": "컬렉션 전체 find + meta version"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "수치 (코드 기준)",
+      "items": [
+        "재연결 백오프 1초에서 2배씩, 60초 상한 (masterDataWatcher.ts:87)",
+        "폴링 주기 기본 5분 — MASTER_DATA_POLL_INTERVAL_MS (env.ts:20)",
+        "감시 대상 13개 master_* 컬렉션 — DB 레벨 워처 1개, ns.coll로 구분 (masterDataContent.ts:32)"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "resume token의 실제 동작",
+      "items": [
+        "끊김 시점이 아니라 이벤트를 처리할 때마다 저장하고, 재연결 때 그 토큰으로 resumeAfter (masterDataWatcher.ts:41, 68)",
+        "토큰이 oplog 범위를 벗어나면(NonResumable) 토큰을 지우고 캐시를 전체 재적재",
+        "reload가 실패한 이벤트는 토큰이 갱신되지 않지만 스트림은 계속 — 놓친 변경은 폴링이 보정"
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "버전 관리",
+      "items": [
+        "버전은 bumpMasterDataVersion이 $inc — /gm/save-* 13개 라우트(출석부 3종은 attendanceStore 경유)와 seed가 호출",
+        "값이 같아도 증가시키고, reload는 멱등이라 여분 리로드는 무해",
+        "폴링 자체의 실패도 catch 후 로그만 남김"
+      ]
+    }
+  ]
+}
