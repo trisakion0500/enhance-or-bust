@@ -77,7 +77,7 @@ export async function markConfirmed(db: Db, usageId: string): Promise<void> {
 /**
  * 아직 confirm 보고가 끝나지 않은 레코드를 전부 조회한다(재처리 배치 대상 — 우편이 아직
  * 발송되지 않은 건도 포함, `mailGrantedAt`으로 구분). coupon_platform의 `getUnconfirmed()`
- * API에 의존하지 않는다 — 그쪽 응답엔 `coupon_code_usage_id`가 없어 이 컬렉션 없이는 우편의
+ * API에 의존하지 않는다 — 설계 당시 그쪽 응답엔 `coupon_code_usage_id`가 없어 이 컬렉션 없이는 우편의
  * sourceId를 재구성할 방법이 없었다(예전 설계의 문제).
  * @author trisakion
  */

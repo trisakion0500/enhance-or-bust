@@ -26,14 +26,14 @@ function sleep(ms: number): Promise<void> {
  * @returns confirm이 실제로 성공했는지 여부(호출부가 `markConfirmed` 기록 여부를 판단하는 데 씀)
  * @author trisakion
  */
-async function confirmWithRetry(couponClient: CouponS2sClient, code: string, playerId: string): Promise<boolean> {
+async function confirmWithRetry(couponClient: CouponS2sClient, code: string, playerId: string, usageId: string): Promise<boolean> {
   for (let attempt = 0; ; attempt++) {
     try {
-      await couponClient.confirm(code, playerId);
+      await couponClient.confirm(code, playerId, usageId);
       return true;
     } catch (err) {
       if (attempt >= config.couponConfirmRetryDelaysMs.length) {
-        logger.error(`쿠폰 confirm 실패(보상은 이미 지급됨, 재처리 배치가 마저 처리함): code=${code}, playerId=${playerId}`, err);
+        logger.error(`쿠폰 confirm 실패(보상은 이미 지급됨, 재처리 배치가 마저 처리함): code=${code}, playerId=${playerId}, usageId=${usageId}`, err);
         return false;
       }
       await sleep(config.couponConfirmRetryDelaysMs[attempt]);
@@ -81,7 +81,7 @@ function toMailAttachments(rewardData: unknown): MailAttachments {
  * 쪽이 실제로 보상을 지급하는 순간 사이에 서버가 죽는 극히 드문 크래시가 있어도, 이 레코드
  * 덕분에 재처리 배치(`reconcileUnconfirmedCoupons`)가 무엇이 빠졌는지 정확히 알 수 있다 —
  * 예전에는 이 기록이 없어 coupon_platform의 `getUnconfirmed()` 응답만으로 보정하려 했는데,
- * 그 응답엔 `coupon_code_usage_id`가 없어 원래 발송 때 쓴 우편 sourceId를 재구성할 수
+ * 당시 응답엔 `coupon_code_usage_id`가 없어 원래 발송 때 쓴 우편 sourceId를 재구성할 수
  * 없었다(그래서 크래시 케이스를 배치가 영영 놓칠 수 있는 문제가 있었음, 지금은 해결됨).
  *
  * 멱등성: coupon_platform의 `reserve()`가 `coupon_code_usage_id`를 항상 같은 소모 건에 대해
@@ -129,7 +129,7 @@ export async function redeemCoupon(
   if (inserted)
     await writeAuditLog(COLLECTIONS.LOG_COUPON, { actorId: playerId, action: "redeem", changes: { code, usageId, attachments } });
 
-  if (await confirmWithRetry(couponClient, code, playerId)) await markConfirmed(db, usageId);
+  if (await confirmWithRetry(couponClient, code, playerId, usageId)) await markConfirmed(db, usageId);
 
   return attachments;
 }
@@ -179,12 +179,12 @@ export async function reconcileUnconfirmedCoupons(
         }
       }
 
-      await couponClient.confirm(record.code, record.playerId);
+      await couponClient.confirm(record.code, record.playerId, record._id);
       await markConfirmed(db, record._id);
       confirmed++;
     } catch (err) {
       failed++;
-      logger.error(`쿠폰 재처리 실패: code=${record.code}, playerId=${record.playerId}`, err);
+      logger.error(`쿠폰 재처리 실패: code=${record.code}, playerId=${record.playerId}, usageId=${record._id}`, err);
     }
   }
 

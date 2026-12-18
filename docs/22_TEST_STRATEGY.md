@@ -24,8 +24,35 @@
 ## 현재 테스트 파일
 
 `src/**/*.e2e.test.ts` 패턴에 걸리는 파일은 라우트/배치 도메인당 하나씩이다
-(`src/contexts/{auth,battleStage,enhancement,synthesis,player,mailbox,attendance,gm,randomBox}/**` +
-`mailboxCleanupService.e2e.test.ts`). coupon은 아직 테스트 파일이 없다. 정확한 목록/개수는 리포지토리에서
+(`src/contexts/{auth,battleStage,enhancement,synthesis,player,mailbox,attendance,gm,randomBox,coupon}/**` +
+`mailboxCleanupService.e2e.test.ts`). 정확한 목록/개수는 리포지토리에서
 `find src -name "*.e2e.test.ts"`로 항상 최신 상태를 직접 확인한다 — 이 문서에 개수를
 고정해서 적지 않는 이유는 테스트가 늘어날 때마다 이 문서를 갱신해야 하는 드리프트를
 피하기 위함이다.
+
+### 쿠폰 테스트는 coupon_platform이 필요하다
+
+`couponRoutes.e2e.test.ts`는 로컬에서 실행 중인 실제 coupon_platform에 붙는다. 관리 콘솔 계정을
+환경변수 `COUPON_PLATFORM_TEST_LOGIN_ID`/`COUPON_PLATFORM_TEST_PASSWORD`(SUPER_ADMIN)로
+지정해야 실행되고, 없으면 건너뛴다. 실제 `EOB` 프로젝트는 건드리지 않고 테스트 전용 프로젝트
+`EOB_E2E`를 만들어 재사용하며, 테스트 캠페인은 종료 상태로 남는다(물리 삭제 미지원).
+
+실행 순서:
+
+1. 로컬 Mongo/Redis와 coupon_platform의 MySQL을 켠다.
+2. coupon_platform을 실행한다 — 그 저장소의 `backend/`에서 `npm run start`(기본 포트 3001).
+   이 레포 `.env`의 `COUPON_PLATFORM_BASE_URL`이 그 주소를 가리켜야 한다. confirm이
+   `coupon_code_usage_id`를 받는 버전이어야 하고, DB의 `SP_COUPON_CONFIRM`도 같은 버전이어야 한다.
+3. 이 레포 `.env`에 `COUPON_PLATFORM_TEST_LOGIN_ID`/`COUPON_PLATFORM_TEST_PASSWORD`를 채운다.
+4. 쿠폰 테스트만 돌리거나, `npm test`로 전체를 돌린다.
+
+   ```bash
+   npx tsx --test --env-file=.env src/contexts/coupon/routes/couponRoutes.e2e.test.ts
+   ```
+
+`EOB_E2E` 프로젝트는 직접 만들 필요가 없다. 첫 실행 때 회사 `company_id=2` 아래에 자동으로
+만들어지고, 이후 실행마다 secret을 재발급해 쓴다(그래서 두 곳에서 동시에 돌리면 안 된다).
+계정을 지정했는데 coupon_platform이 꺼져 있으면 건너뛰지 않고 실패한다.
+
+재처리 배치 테스트는 `player_coupon`의 미확인 건 전체를 처리하므로, 개발 DB에 다른 미확인 건이
+남아 있으면 그 건의 미발송 우편도 함께 지급된다(새벽 배치와 같은 동작).

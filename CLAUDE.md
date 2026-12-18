@@ -556,7 +556,7 @@ TECH_STACK.md의 "캐시/조회 최적화"라는 표현을 아래로 구체화�
     (`confirmedAt`) 순으로 진행한다. 이렇게 하는 이유: coupon_platform이 "사용됨"으로 확정한
     순간과 이 서버가 실제로 보상을 지급하는 순간 사이에 크래시가 나도(극히 드문 케이스), 이
     레코드가 남아있는 한 무엇이 빠졌는지 정확히 알 수 있다 — 처음엔 이 레코드 없이 coupon_platform의
-    `getUnconfirmed()` 응답만으로 보정하려 했는데, 그 응답엔 `coupon_code_usage_id`가 없어 원래
+    `getUnconfirmed()` 응답만으로 보정하려 했는데, 당시 그 응답엔 `coupon_code_usage_id`가 없어 원래
     발송 때 쓴 우편 sourceId를 재구성할 방법이 없었다(그래서 크래시 케이스를 영영 놓칠 수 있는
     구멍이 있었음 — 지금은 이 컬렉션이 소스 오브 트루스라 해결됨). 부수 효과로 이 컬렉션이 곧
     이 게임서버 자체의 독립적인 쿠폰 사용 집계가 되어, coupon_platform 쪽 집계와 대조해 불일치를
@@ -569,7 +569,10 @@ TECH_STACK.md의 "캐시/조회 최적화"라는 표현을 아래로 구체화�
     `confirmedAt: null`인 레코드를 조회해 처리한다 — `mailGrantedAt`이 비어있으면(크래시로
     미지급) 먼저 `sendMail()`로 보정 지급하고 나서 confirm을 보고한다. confirm/sendMail 둘 다
     멱등이라 — ClaimMail의 `$inc` 원자 증가와 같은 이유로 — 여러 인스턴스가 동시에 이 배치를
-    돌려도 `system_batch_runs` 같은 중복 실행 방지 락이 필요 없다
+    돌려도 `system_batch_runs` 같은 중복 실행 방지 락이 필요 없다. 두 경로 모두 `player_coupon`의
+    `_id`를 `coupon_code_usage_id`(JSON 숫자)로 함께 보낸다 — 유저당 한도 2 이상 FIXED 코드는 같은
+    코드+유저의 기록이 여러 건이라 생략하면 엉뚱한 건이 확인된다. 숫자로 바꿀 수 없으면 보내지
+    않고 confirm 실패로 처리한다
   - coupon_platform이 반환하는 result 코드(31005/33001/33002/33003 등)는 이 레포의 에러 코드
     대역(11000번대, `COUPON_ERROR_MAP`)으로 옮겨서 응답한다 — gm_platform(10000번대)과 동일하게
     새 연동마다 새 대역을 하나씩 쓴다(`errorEntry.ts` 대역 목록 참고)

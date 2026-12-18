@@ -99,20 +99,35 @@ export class CouponS2sClient {
   /**
    * `POST /v1/coupons/{code}/confirm` — 소모 확정은 reserve에서 이미 끝났고, 이건 지급 결과
    * 보고일 뿐이라 상태를 바꾸지 않는다. 여러 번 호출해도 무해(멱등)하다.
+   *
+   * coupon_platform은 `coupon_code_usage_id`를 선택 값으로 받지만 여기서는 필수로 둔다 —
+   * `use_limit_per_user`가 2 이상인 FIXED 코드는 같은 코드+유저의 사용 기록이 여러 건이라,
+   * 생략하면 몇 번을 호출해도 그중 1건만 확인 처리된다.
    * @param codeValue 쿠폰 코드
    * @param gameUserId 플레이어 ID
+   * @param usageId `reserve()`가 반환한 `coupon_code_usage_id`(`player_coupon`의 `_id`). 우리 쪽은
+   *   문자열로 저장하지만 coupon_platform은 JSON 숫자만 받으므로(문자열이면 30002) 여기서 변환한다
+   * @throws {Error} `usageId`를 양의 정수로 바꿀 수 없을 때(요청을 보내지 않음)
+   * @throws {CouponApiError} 사용 기록 없음 또는 `usageId`가 코드/유저와 불일치(31006) 등
    * @author trisakion
+   * @modified 2026-12-18 trisakion usageId를 coupon_code_usage_id로 전송(한도 2 이상 코드의 두 번째 사용부터 엉뚱한 기록이 확인 처리되던 문제)
    */
-  async confirm(codeValue: string, gameUserId: string): Promise<CouponConfirmResult> {
+  async confirm(codeValue: string, gameUserId: string, usageId: string): Promise<CouponConfirmResult> {
+    const couponCodeUsageId = Number(usageId);
+    // NaN은 JSON에서 null이 되고 coupon_platform은 null을 "생략"으로 취급해 코드+유저로 아무 1건이나
+    // 확인 처리한다 — 잘못된 값이 조용히 성공하지 않도록 보내기 전에 막는다.
+    if (!Number.isSafeInteger(couponCodeUsageId) || couponCodeUsageId < 1)
+      throw new Error(`coupon_code_usage_id 변환 실패: usageId=${usageId}`);
+
     return this.request<CouponConfirmResult>(
       `/v1/coupons/${encodeURIComponent(codeValue)}/confirm`,
-      { game_user_id: gameUserId },
+      { game_user_id: gameUserId, coupon_code_usage_id: couponCodeUsageId },
     );
   }
 
   /**
    * 서명 생성 + HTTP 호출 + 응답 파싱을 담당하는 내부 헬퍼(09_AUTH_SECURITY.md 2.3의
-   * `stringToSign` 규칙 그대로). 3개 엔드포인트 전부 POST+바디라 메서드는 항상 POST다.
+   * `stringToSign` 규칙 그대로). 2개 엔드포인트 전부 POST+바디라 메서드는 항상 POST다.
    * @author trisakion
    */
   private async request<T>(path: string, body: Record<string, unknown>): Promise<T> {

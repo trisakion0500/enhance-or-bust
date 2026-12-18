@@ -84,6 +84,7 @@
 | `COUPON_PLATFORM_API_KEY` / `COUPON_PLATFORM_API_SECRET` | — | coupon_platform에 등록한 이 프로젝트의 자격증명(HMAC 서명용) |
 | `COUPON_RECONCILE_CRON` | `0 4 * * *` | 쿠폰 confirm 실패분 재처리 배치 스케줄(매일 새벽 4시) |
 | `COUPON_CONFIRM_RETRY_DELAYS_MS` | `1000,3000` | 쿠폰 confirm 즉시 재시도 간격(ms, 콤마 구분) |
+| `COUPON_PLATFORM_TEST_LOGIN_ID` / `COUPON_PLATFORM_TEST_PASSWORD` | — | 쿠폰 e2e 전용 coupon_platform 콘솔 계정. 없으면 해당 테스트를 건너뜀 |
 
 ## 실행 스크립트 (`package.json`)
 
