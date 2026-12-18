@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/trisakion0500/enhance-or-bust.git",
       "provider": "github",
-      "revision": "9bc92003a291eed6feb66dd4c0157575c45eb8de"
+      "revision": "494aa4187e3d8e614219ecc75ffb7aae9035dbe7"
     }
   },
   "participants": [
@@ -57,8 +57,8 @@
       "sources": [
         {
           "path": "src/contexts/battleStage/application/battleStageService.ts",
-          "line": 82,
-          "end_line": 107
+          "line": 84,
+          "end_line": 108
         }
       ]
     },
@@ -83,13 +83,13 @@
       "sources": [
         {
           "path": "src/contexts/mailbox/application/mailboxService.ts",
-          "line": 37,
-          "end_line": 70
+          "line": 39,
+          "end_line": 73
         },
         {
           "path": "src/contexts/mailbox/application/mailboxService.ts",
-          "line": 93,
-          "end_line": 97
+          "line": 96,
+          "end_line": 100
         }
       ]
     },
@@ -385,7 +385,7 @@
       "dot": "amber",
       "title": "\"시도 결과의 보상은 상한과 무관하게 지급\"이 반영된 곳",
       "items": [
-        "발송: sendMail은 금액만 검증하고 인벤토리 상한을 보지 않음 (mailboxService.ts:48-60)",
+        "발송: sendMail은 금액만 검증하고 인벤토리 상한을 보지 않음 (mailboxService.ts:50-62)",
         "진입: 전투 서비스에 상한 검사 없음 — 상한 검사 코드는 우편 수령과 랜덤박스 직접 뽑기 두 곳뿐",
         "수령: 카드가 있을 때만 상한(INVENTORY_SLOT_CAP, 기본 200) 검증, 골드·강화석만이면 그대로 지급 (mongoMailboxRepository.ts:105-111)"
       ]

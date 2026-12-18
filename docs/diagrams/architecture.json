@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/trisakion0500/enhance-or-bust.git",
       "provider": "github",
-      "revision": "aefa2cf5988e9face32b6543b3f07fca7cdc8c94"
+      "revision": "494aa4187e3d8e614219ecc75ffb7aae9035dbe7"
     }
   },
   "components": [
@@ -112,8 +112,13 @@
         },
         {
           "path": "src/contexts/gm/routes/gmRoutes.ts",
-          "line": 592,
-          "end_line": 595
+          "line": 614,
+          "end_line": 617
+        },
+        {
+          "path": "src/contexts/gm/routes/gmRoutes.ts",
+          "line": 575,
+          "end_line": 583
         }
       ]
     },
@@ -133,8 +138,8 @@
       "sources": [
         {
           "path": "src/infra/redis.ts",
-          "line": 44,
-          "end_line": 50
+          "line": 47,
+          "end_line": 53
         },
         {
           "path": "src/contexts/auth/infrastructure/sessionStore.ts",
@@ -170,8 +175,8 @@
         },
         {
           "path": "src/index.ts",
-          "line": 59,
-          "end_line": 68
+          "line": 58,
+          "end_line": 63
         },
         {
           "path": "src/shared-kernel/dbHealthGate.ts",
@@ -196,18 +201,18 @@
       "sources": [
         {
           "path": "src/index.ts",
-          "line": 70,
-          "end_line": 81
+          "line": 65,
+          "end_line": 76
         },
         {
           "path": "src/contexts/mailbox/application/mailboxCleanupService.ts",
-          "line": 23,
-          "end_line": 39
+          "line": 24,
+          "end_line": 53
         },
         {
           "path": "src/contexts/coupon/application/couponService.ts",
           "line": 160,
-          "end_line": 178
+          "end_line": 185
         }
       ]
     },
@@ -237,8 +242,8 @@
         },
         {
           "path": "src/index.ts",
-          "line": 54,
-          "end_line": 57
+          "line": 53,
+          "end_line": 56
         }
       ]
     },
@@ -258,18 +263,18 @@
       "sources": [
         {
           "path": "src/infra/mongo.ts",
-          "line": 14,
-          "end_line": 20
-        },
-        {
-          "path": "src/infra/mongo.ts",
-          "line": 56,
-          "end_line": 59
+          "line": 17,
+          "end_line": 62
         },
         {
           "path": "src/contexts/mailbox/infrastructure/mongoMailboxRepository.ts",
           "line": 80,
           "end_line": 80
+        },
+        {
+          "path": "src/contexts/attendance/application/attendanceService.ts",
+          "line": 406,
+          "end_line": 406
         }
       ]
     },
@@ -289,13 +294,13 @@
       "sources": [
         {
           "path": "src/infra/mongoLog.ts",
-          "line": 15,
-          "end_line": 30
+          "line": 18,
+          "end_line": 33
         },
         {
           "path": "src/shared-kernel/auditLog.ts",
-          "line": 40,
-          "end_line": 49
+          "line": 17,
+          "end_line": 69
         },
         {
           "path": "src/shared-kernel/dailyActive.ts",
@@ -320,13 +325,13 @@
       "sources": [
         {
           "path": "src/contexts/coupon/infrastructure/couponS2sClient.ts",
-          "line": 118,
-          "end_line": 135
+          "line": 133,
+          "end_line": 150
         },
         {
           "path": "src/index.ts",
-          "line": 76,
-          "end_line": 76
+          "line": 71,
+          "end_line": 71
         }
       ]
     }
@@ -427,10 +432,10 @@
       "dot": "emerald",
       "title": "쓰기 원자성",
       "items": [
-        "player 문서 하나에 Inventory·Economy·Progression·Battle-Stage를 묶고 version 낙관적 락으로 갱신",
+        "player 문서 하나에 Inventory·Economy·Progression과 전투 진행 상태(clearedStage)를 묶고 version 낙관적 락으로 갱신",
         "강화·합성·전투·뽑기는 Redis 플레이어 락(TTL 5초)으로 감싸고, 획득 실패 시 429로 즉시 거부",
-        "우편 발송은 트랜잭션 없이 (sourceType, sourceId) 유니크 인덱스로 멱등 처리 — 재시도해도 중복 지급 없음",
-        "멀티도큐먼트 트랜잭션은 우편 수령과 출석에만 사용"
+        "우편 발송은 트랜잭션 없이 멱등 처리 — 전투 보상은 저장 성공 뒤 onSaved에서 1회만 발송하고, 같은 sourceId 재발송은 (sourceType, sourceId) 유니크 인덱스가 차단",
+        "멀티도큐먼트 트랜잭션은 우편 수령(mongoMailboxRepository.ts:80)과 출석 캐치업 구매(attendanceService.ts:406)에만 사용"
       ]
     },
     {
@@ -439,6 +444,7 @@
       "items": [
         "게임 DB·Redis 다운이 12초를 넘으면 dbHealthGate가 API를 503으로 차단 (/health·정적 파일은 예외)",
         "로그 DB는 게임 DB와 같은 MONGO_URI를 쓰지만 클라이언트·계정이 별도 — 기록 실패는 삼키고 차단 대상도 아님",
+        "감사 로그는 행위자(PLAYER·SYSTEM·GM)와 대상 플레이어(targetPlayerId)를 분리 기록 — SYSTEM은 coupon_reconcile·mailbox_cleanup·attendance",
         "API·크론·워처는 src/index.ts 한 프로세스에서 실행"
       ]
     },
@@ -447,6 +453,7 @@
       "title": "연동·보조 도구",
       "items": [
         "gm_platform은 /gm/* 라우트별 X-API-Key 검증 (키 미설정 시 거부)",
+        "GM 지급의 운영자·승인자·실행 ID는 X-GM-Operator-Id·X-GM-Approver-Id·X-GM-Execution-Id 헤더에서만 읽어 감사 로그에 기록",
         "쿠폰은 reserve 직후 player_coupon에 기록하고, 우편 지급 후 confirm 보고",
         "CLI: npm run seed가 master_* 컬렉션 적재 (런타임 연결 아님)"
       ]
