@@ -16,7 +16,7 @@
     "express": "4.22.3",
     "google-auth-library": "11.4.0",
     "log4js": "6.9.1",
-    "mongodb": "6.22.0",
+    "mongodb": "7.9.1",
     "node-cron": "4.6.0",
     "redis": "4.7.1"
   },
