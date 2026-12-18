@@ -79,8 +79,8 @@ export async function clearStage(
   playerRepository: PlayerRepository,
   mailboxRepository: MailboxRepository,
 ): Promise<ClearStageResult> {
-  // 낙관적 락 재시도 전체에 걸쳐 같은 값을 재사용 — sendMail의 (sourceType, sourceId) 멱등
-  // 처리가 재시도로 인한 중복 발송을 막아주려면 시도마다 새 값이면 안 된다.
+  // 재시도 루프 밖에서 1회 생성한다. 중복 방지 1차는 저장 성공 후 onSaved 1회 발송이고,
+  // (sourceType, sourceId) 유니크 인덱스는 같은 sourceId 재발송에 대비한 안전망이다.
   const sourceId = randomUUID();
 
   const { result } = await withOptimisticRetry(

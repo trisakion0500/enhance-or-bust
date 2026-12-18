@@ -73,7 +73,7 @@ MongoDB의 낙관적 락/트랜잭션/Change Streams를 실전처럼 써볼 핑�
   그대로 DB에 재시도 폭주로 전달된다.
 - **어떻게 해결했는가**: 플레이어 단위 Redis 짧은 TTL(5초) 락으로 전체를 감싸고, 락
   획득에 실패하면 대기 없이 즉시 429(`COMMON.LOCKED`)로 거부한다(fail-fast, 짧게 3회·
-  150ms 간격 재시도 후 포기). 정합성은 여전히 `version` 낙관적 락이 보장하므로 이 락은
+  50ms 간격 재시도 후 포기). 정합성은 여전히 `version` 낙관적 락이 보장하므로 이 락은
   순수 부하 최적화다.
 - **결과**: 연타 자체가 DB에 도달하기 전에 걸러져, 낙관적 락 재시도가 정상적인 동시
   접속 수준으로만 발생한다. 상세: [`docs/06_ENHANCEMENT_SYNTHESIS_SCENARIO.md`](docs/06_ENHANCEMENT_SYNTHESIS_SCENARIO.md)
@@ -81,34 +81,42 @@ MongoDB의 낙관적 락/트랜잭션/Change Streams를 실전처럼 써볼 핑�
 ### 2. 두 컬렉션에 걸친 쓰기를 트랜잭션 없이 멱등하게
 
 - **문제**: 스테이지 클리어 보상(골드/강화석/카드 드랍)은 player 문서 갱신과 별개로
-  player_mailbox 문서를 새로 만든다. Battle-Stage는 낙관적 락 재시도 구조라, 재시도가 여러 번
-  일어나면 우편도 여러 번 발송될 위험이 있다.
+  player_mailbox 문서를 새로 만든다. Battle-Stage는 낙관적 락 재시도 구조라, 발송 위치를
+  잘못 잡으면 재시도 횟수만큼 우편이 중복 발송될 위험이 있다.
 - **왜 어려웠는가**: MongoDB 트랜잭션으로 묶으면 간단하지만, player 컨텍스트는 원래
   "트랜잭션 없이 낙관적 락"이라는 원칙을 지키고 있다 — 이 케이스 하나 때문에 그 원칙을
   깨고 싶지 않았다.
-  - `sourceId`를 `"{playerId}:{stageId}:{clearedAt}"`처럼 매 시도마다 새로 만들면
-    재시도 때마다 값이 달라져 멱등키가 무력화된다.
-- **어떻게 해결했는가**: `player_mailbox` 문서에 `(sourceType, sourceId)` 유니크 인덱스를 걸고,
-  **재시도 루프 전체에서 같은 `sourceId`를 재사용**한다. 쓰기 순서도 player update →
-  성공 시에만 player_mailbox insert로 고정해, 재시도 시 유니크 인덱스 충돌이 중복 삽입을
-  막는다.
+- **어떻게 해결했는가**: 중복 발송을 2단으로 막는다.
+  - **1차 — 호출 구조**: `sendMail()`은 player 저장이 성공한 뒤 `onSaved`에서 1회만
+    호출한다(`optimisticPlayerWrite.ts`). 낙관적 락 충돌로 재시도하는 동안에는 insert
+    자체가 반복되지 않는다.
+  - **2차 — 유니크 인덱스**: `player_mailbox`의 `(sourceType, sourceId)` 유니크 인덱스가
+    같은 `sourceId`로 다시 보내는 경로(쿠폰 재처리 배치 등)의 중복을 E11000으로 차단하고,
+    `sendMail()`은 이를 멱등 스킵으로 처리한다.
+  - 스테이지 클리어의 `sourceId`는 재시도 루프 밖에서 1회만 생성한다(`battleStageService.ts`).
 - **결과**: player 컨텍스트는 트랜잭션 없이 낙관적 락 원칙을 그대로 유지하면서도,
-  재시도가 몇 번 일어나든 우편은 정확히 한 번만 생성된다. 상세: [`docs/07_BATTLE_MAILBOX_SCENARIO.md`](docs/07_BATTLE_MAILBOX_SCENARIO.md)
+  재시도가 몇 번 일어나든 우편이 중복 생성되지 않는다(발송 자체가 실패하는 경우는
+  [한계 및 개선 과제](#한계-및-개선-과제) 참고). 상세: [`docs/07_BATTLE_MAILBOX_SCENARIO.md`](docs/07_BATTLE_MAILBOX_SCENARIO.md),
+  [시퀀스 다이어그램](docs/diagrams/sequence-reward-mailbox.html)
 
-### 3. 마스터 데이터 리로드 — Change Streams만 믿지 않기
+### 3. 기획 데이터 실시간 반영(무중단) — Change Streams만 믿지 않기
 
-- **문제**: 카드 원형/강화 규칙/스테이지 설정 같은 마스터 데이터는 서버 메모리에
-  캐시해두고, 운영 중 값이 바뀌면 재시작 없이 반영돼야 한다.
+- **문제**: 카드 원형/강화 규칙/스테이지 설정 같은 기획 데이터(마스터 데이터)는 서버
+  메모리에 캐시해두고, 운영 중 값이 바뀌면 서버 재시작 없이(무중단) 실시간으로 반영돼야
+  한다.
 - **왜 어려웠는가**: MongoDB Change Streams는 at-most-once push라 콜백 처리 오류나
   connection 끊김으로 이벤트를 놓칠 수 있다 — "리로드가 안 됐는데 아무도 모르는" 상황이
   가장 위험하다.
 - **어떻게 해결했는가**: 콜백을 try/catch로 감싸 이벤트 하나의 처리 실패가 스트림
-  전체를 죽이지 않게 하고, connection 재연결은 resume token 저장 + 지수 백오프(1초→
-  2초→4초...60초 상한)로 재시도 폭주를 막는다. 그리고 별도로, 각 컨텐츠의 DB 버전과
-  캐시 버전을 주기적으로 비교하는 폴링을 fallback으로 둔다(Change Streams가 주 채널,
-  폴링은 유실 감지용 안전망).
+  전체를 죽이지 않게 한다. resume token은 끊긴 시점이 아니라 이벤트를 처리할 때마다
+  저장해 두고, 연결이 끊기면 지수 백오프(1초→2초→4초...60초 상한)로 재시도 폭주를 막으며
+  마지막 토큰부터 이어 받는다. 토큰이 oplog 보존 범위를 벗어나 재개할 수 없으면
+  (NonResumable) 토큰을 지우고 마스터 데이터 13개 컬렉션을 전부 재적재한 뒤 다시
+  구독한다. 그리고 별도로, 각 컨텐츠의 DB 버전과 캐시 버전을 주기적으로 비교하는 폴링을
+  fallback으로 둔다(Change Streams가 주 채널, 폴링은 유실 감지용 안전망).
 - **결과**: Change Stream이 정상일 때는 즉시 반영되고, 어떤 이유로든 이벤트를 놓쳐도
-  최악의 경우 폴링 주기(기본 5분) 안에는 항상 다시 맞춰진다. 상세: [`docs/04_DATA_MODEL.md`](docs/04_DATA_MODEL.md)
+  최악의 경우 폴링 주기(기본 5분) 안에는 항상 다시 맞춰진다. 상세: [`docs/04_DATA_MODEL.md`](docs/04_DATA_MODEL.md),
+  [시퀀스 다이어그램](docs/diagrams/sequence-masterdata-hotreload.html)
 
 ---
 
@@ -317,6 +325,14 @@ MongoDB는 반드시 **replica set**으로 띄워야 한다(Change Streams/우�
   확률(80/20), 가챠 확률(N/R/SR/SSR), 몬스터 기본 스탯 모두 실측 전 임시값이다. 몬스터
   기본 스탯은 실사용 중 최약체 시작 카드가 스테이지 1~2에서 결정론적으로(확률 요소 없는
   전투라) 막히는 게 확인돼 한 차례 하향 조정했지만, 정식 밸런싱은 아직이다.
+- **전투 보상의 이중 쓰기 구간** — player 저장(clearedStage·EXP)이 성공한 뒤 우편
+  insert가 중복 키 외 오류로 실패하면 보상이 발송되지 않고, 현재 복구 경로가 없다.
+  재도전해도 파밍으로 판정돼 최초 클리어 보상은 유실된다. 원인은 player 저장과 우편
+  발송이 서로 다른 쓰기(이중 쓰기)라는 점이다. `sendMail()`을 쓰는 다른 경로(출석·쿠폰·GM
+  지급)는 각각 결정적 sourceId, 선기록+배치, 단일 쓰기 구조라 해당 없다.
+  - 개선 방향: 같은 player 문서에 `pendingRewards`(sourceId 포함)를 함께 기록하고 발송 후
+    `$pull`로 제거, 남은 항목은 다음 요청에서 재발송한다(중복은 sourceId 멱등으로 차단).
+  - 출석과 같은 결정적 sourceId(최초 클리어) 방식도 함께 검토한다.
 - **쿠폰은 자동화 테스트가 없다** — 쿠폰 사용 API는 e2e 테스트 파일이 아직 없고
   수동으로만 확인했다.
 - **계정 연결 기능 없음** — 같은 사람이 구글/페이스북 각각으로 로그인하면 서로 다른

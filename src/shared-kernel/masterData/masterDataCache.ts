@@ -31,7 +31,7 @@ export interface MasterDataMetaDocument {
 }
 
 /**
- * 마스터 데이터 인메모리 캐시. 서버 기동 시 5개 마스터 데이터 컬렉션 전체를 적재해두고,
+ * 마스터 데이터 인메모리 캐시. 서버 기동 시 13개 마스터 데이터 컬렉션 전체를 적재해두고,
  * Change Stream/폴링이 변경분만 골라 {@link MasterDataCache.reload}로 갱신한다. 애플리케이션
  * 서비스 계층은 매 요청마다 DB를 조회하지 않고 이 싱글톤의 getter만 호출한다.
  * @author trisakion

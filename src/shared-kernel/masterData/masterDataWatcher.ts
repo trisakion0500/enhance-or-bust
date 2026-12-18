@@ -21,7 +21,7 @@ let retryDelayMs = 0;
 let stopping = false;
 
 /**
- * DB 레벨 Change Stream 워처 1개로 5개 마스터 데이터 컬렉션을 전부 감시한다. 컬렉션마다
+ * DB 레벨 Change Stream 워처 1개로 13개 마스터 데이터 컬렉션을 전부 감시한다. 컬렉션마다
  * 워처를 따로 두지 않고 `event.ns.coll`로 컨텐츠를 구분해 해당 컨텐츠만 리로드한다
  * (CLAUDE.md "마스터 데이터 로딩/리로드 전략" 참고).
  *

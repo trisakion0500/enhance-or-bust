@@ -79,8 +79,11 @@ player_mailbox/{mailId}
 ├─ createdAt, expiresAt, claimedAt, deletedAt
 ```
 
-- **발송(SendMail)**: player 갱신 성공 → player_mailbox insert. 재시도 시 `(sourceType,
-  sourceId)` unique 인덱스가 중복 삽입을 막는다(트랜잭션 대신 멱등키 방식).
+- **발송(SendMail)**: player 갱신 성공 → player_mailbox insert(트랜잭션 대신 멱등키 방식).
+  중복은 2단으로 막는다 — 1차: `sendMail()`은 저장 성공 뒤 `onSaved`에서 1회만 호출되어
+  낙관적 락 재시도 중엔 insert 자체가 반복되지 않는다. 2차: 같은 `sourceId`로 다시 보내는
+  경로(쿠폰 재처리 배치 등)의 중복은 `(sourceType, sourceId)` unique 인덱스가 E11000으로
+  차단한다.
 - **수령(ClaimMail)**: player_mailbox 상태 변경 + player 지급을 멀티도큐먼트 **트랜잭션**으로
   묶는다 — 두 컬렉션에 걸친 유일한 쓰기라 트랜잭션이 필요한 케이스.
 - **삭제**는 `deletedAt` 플래그만(하드 삭제 아님), 만료 정리 배치만 실제 물리 삭제.

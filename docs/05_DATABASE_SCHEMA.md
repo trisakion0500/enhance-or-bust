@@ -36,7 +36,7 @@
 | `attachments.cardTemplateIds` | string[]? | 지급할 카드 원형 ID 목록 |
 | `attachments.randomBoxes` | `{ boxType, boxId }[]`? | 랜덤박스 개봉 자격 — 수령 시점에 뽑기 판정. 현재 이 필드를 채워 발송하는 트리거는 없음 |
 | `sourceType` | string | 예: `"stage_clear"` |
-| `sourceId` | string | 트리거별 멱등키 — 스테이지 클리어는 요청당 한 번 만든 UUID를 재시도 내내 재사용, 쿠폰은 `coupon_code_usage_id`, 출석은 `{playerId}_{defId}_{day}` |
+| `sourceId` | string | 트리거별 멱등키 — 스테이지 클리어는 요청당 재시도 루프 밖에서 1회 생성한 UUID, 쿠폰은 `coupon_code_usage_id`, 출석은 `{playerId}_{defId}_{day}` |
 | `createdAt` / `expiresAt` | Date | 발송 7일 후 만료 |
 | `claimedAt` | Date? | null이면 미수령 |
 | `deletedAt` | Date? | null이면 미삭제(숨김 삭제 플래그) |

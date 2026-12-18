@@ -287,15 +287,15 @@ TECH_STACK.md의 "캐시/조회 최적화"라는 표현을 아래로 구체화�
   `shared-kernel/optimisticPlayerWrite.ts`의 `withOptimisticRetry()` 공용 헬퍼로 통합
   — Redis 짧은 TTL 락(`redisLock.ts`의 `withPlayerLock()`, 플레이어 단위, TTL 5초)으로
   전체를 감싸 같은 플레이어의 연타가 낙관적 락 재시도 폭주로 이어지는 것을 막는다. 락
-  획득 실패(짧게 3회·150ms 재시도 후 포기) 시 대기하지 않고 즉시 `COMMON.LOCKED`(429)로
+  획득 실패(짧게 3회·50ms 간격 재시도 후 포기) 시 대기하지 않고 즉시 `COMMON.LOCKED`(429)로
   거부(fail-fast) — 정합성은 이미 `version` 낙관적 락이 보장하므로 이 락은 순수 부하
   최적화이고, 대기시켜 처리량을 늘리기보다 연타 자체를 막는 쪽을 택함), 전투/
   스테이지 API(`POST /battle-stage/:stageId/clear` — 출전 스쿼드 vs 몬스터 라운드제
   시뮬레이션. 승리 시 EXP(출전 카드에만)와 `clearedStage`(최초 클리어 `clearedStage+1`일
   때만 갱신, 파밍 승리는 갱신 안 함)는 Player 애그리게잇에 즉시 반영하고, 골드/확률적
   강화석(파밍 재도전 시 `farmRewardRate`만큼 축소)은 `sendMail()`로 우편 발송한다 —
-  `save()` 성공 후에만 발송하고, 낙관적 락 재시도 전체에서 같은 `sourceId`를 재사용해
-  중복 발송을 막는다(SendMail 멱등 처리 재활용). 패배 시 상태 변경 없이 저장 생략), Mailbox
+  `save()` 성공 후 `onSaved`에서 1회만 호출해 낙관적 락 재시도 중에는 발송이 반복되지
+  않고, `sourceId`는 재시도 루프 밖에서 1회 생성한다(유니크 인덱스는 2차 방어). 패배 시 상태 변경 없이 저장 생략), Mailbox
   도메인(`sendMail()` — (sourceType, sourceId) 유니크 인덱스로 멱등 발송, HTTP API 없이
   다른 Use-case가 내부 호출(스테이지 클리어가 첫 실사용 사례); `POST /mailbox/:mailId/claim`
   — player_mailbox+player 두 컬렉션을 세션 기반 멀티도큐먼트 트랜잭션으로 묶어 우편 상태 변경과
@@ -688,9 +688,11 @@ TECH_STACK.md의 "캐시/조회 최적화"라는 표현을 아래로 구체화�
 두 컬렉션에 걸친 쓰기이지만 트랜잭션으로 묶지 않고 멱등키 방식으로 처리.
 
 - player_mailbox 문서에 `sourceType` + `sourceId` 조합 유니크 인덱스로 중복 발송 차단
-  (예: `sourceType: "stage_clear"`, `sourceId`: 요청당 한 번 만든 UUID를 재시도 내내 재사용)
-- 쓰기 순서: player update 먼저 → 성공 시 player_mailbox insert. 재시도 시 유니크
-  인덱스 충돌로 중복 삽입 방지
+  (예: `sourceType: "stage_clear"`, `sourceId`: 요청당 재시도 루프 밖에서 1회 생성한 UUID)
+- 쓰기 순서: player update 먼저 → 성공 시 player_mailbox insert. 중복 방지는 2단 —
+  1차: `sendMail()`은 저장 성공 뒤 `onSaved`에서 1회만 호출되어 낙관적 락 재시도 중엔
+  insert 자체가 반복되지 않음, 2차: 같은 `sourceId`로 다시 보내는 경로(쿠폰 재처리 배치
+  등)의 중복은 유니크 인덱스가 E11000으로 차단
 - player 컨텍스트는 원래 원칙(트랜잭션 없이 낙관적 락)을 그대로 유지 — player_mailbox
   insert만 멱등 처리로 안전성 확보
 

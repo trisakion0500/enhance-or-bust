@@ -7,11 +7,16 @@
 스테이지 클리어 보상 중 EXP/`clearedStage`는 Player 애그리게잇에 **즉시** 반영하지만,
 골드/강화석/드랍 카드는 **우편으로 발송**한다 — Battle-Stage도 Redis 락 + 낙관적 락
 재시도 구조(`withOptimisticRetry`, `06_ENHANCEMENT_SYNTHESIS_SCENARIO.md`와 동일 패턴)를
-쓰는데, 재시도 도중 같은 보상을 여러 번 지급하면 안 된다. `sendMail()`이
-`(sourceType, sourceId)` unique 인덱스로 이미 멱등 발송을 보장하므로, 재시도 전체에서
-**같은 `sourceId`를 재사용**하면 몇 번 재시도해도 우편은 정확히 한 번만 만들어진다 —
-이 멱등성을 재화/카드 지급에 그대로 활용한 것이다. EXP는 "우편으로 받는 경험치"가
-게임 모델과 맞지 않아 예외로 즉시 지급한다.
+쓰는데, 재시도 도중 같은 보상을 여러 번 지급하면 안 된다. EXP는 "우편으로 받는
+경험치"가 게임 모델과 맞지 않아 예외로 즉시 지급한다.
+
+중복 발송은 2단으로 막는다.
+
+- **1차 — 호출 구조**: `sendMail()`은 player 저장이 성공한 뒤 `onSaved`에서 1회만
+  호출한다(`optimisticPlayerWrite.ts`). 낙관적 락 재시도 중에는 insert 자체가 반복되지
+  않는다. `sourceId`도 재시도 루프 밖에서 1회만 생성한다(`battleStageService.ts`).
+- **2차 — 유니크 인덱스**: `(sourceType, sourceId)` unique 인덱스가 같은 `sourceId`로 다시
+  보내는 경로(쿠폰 재처리 배치 등)의 중복을 E11000으로 차단한다.
 
 ## 흐름
 
