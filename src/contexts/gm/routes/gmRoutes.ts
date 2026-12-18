@@ -623,7 +623,7 @@ export function createGmRoutes(playerRepository: PlayerRepository, db: Db, mailb
     res.json({ result: 0, message: "OK", data: [] });
   }));
 
-  // 시드데이터(마스터데이터) 9종 — 이제 전부 저장 API가 있다(아래 각 save-* 라우트 참고).
+  // 시드데이터(마스터데이터) — `MASTER_DATA_CONTENTS` 목록 전체에 조회(get-*)/저장(save-*) 라우트가 하나씩 있다.
   router.post("/gm/get-card-templates", gmApiKeyAuth, asyncHandler(async (_req, res) => {
     res.json({ result: 0, message: "OK", data: getCardTemplatesForGm() });
   }));

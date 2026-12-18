@@ -89,7 +89,7 @@ Player가 생성된다(계정 연결 기능 없음).
 `gmRoutes`를 다른 라우터보다 먼저 마운트한다. 상세는 `18_GM_PLATFORM_INTEGRATION.md`.
 
 이 연동은 HMAC 서명 + Nonce/Timestamp 재전송 방지 같은 정교한 S2S 보안까지는 쓰지 않는다
-— gm_platform과 enhanceOrBust는 서로 별개로 개발한(연동 관계가 없는) 개인 포트폴리오
+— gm_platform과 enhanceOrBust는 별개로 개발했고 `/gm/*`로 연동하는 개인 포트폴리오
 프로젝트라, 정적 API Key 대조만으로 충분하다고 판단한 범위다. 결제/쿠폰류처럼 외부에
 노출되는 S2S와는 위협 모델이 다르다.
 
