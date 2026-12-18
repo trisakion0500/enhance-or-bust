@@ -2,6 +2,9 @@ import { MongoClient } from "mongodb";
 import type { Db } from "mongodb";
 import { config } from "../config/env.js";
 import { COLLECTIONS } from "../shared-kernel/collectionNames.js";
+import { guardTestRun } from "./e2eGuard.js";
+
+guardTestRun(config);
 
 /**
  * 게임 이벤트/감사 로그 전용 DB(`enhance_or_bust_log`) 클라이언트. 메인 앱 DB와 물리적으로 분리된 별도

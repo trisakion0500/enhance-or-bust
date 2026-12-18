@@ -767,20 +767,28 @@ TECH_STACK.md의 "캐시/조회 최적화"라는 표현을 아래로 구체화�
 
 ## 테스트 전략 (확정)
 
-- E2E만 작성한다. 단위 테스트는 아직 없음 — 도메인 로직이 라우트 하나당 서비스 함수 하나로
+- E2E만 작성한다. 단위 테스트는 테스트 접속 대상 가드(`e2eGuard.test.ts`) 하나뿐 — 도메인 로직이 라우트 하나당 서비스 함수 하나로
   단순해서 API 레벨 검증이 곧 로직 검증과 크게 다르지 않고, 실제로 값어치가 큰 건 라우트→
   미들웨어→서비스→DB까지 이어지는 전체 경로가 맞물려 돌아가는지다
 - Node 내장 테스트 러너(`node:test`, `node:assert/strict`)만 쓴다. Jest/Vitest/Mocha 같은
   테스트 프레임워크나 supertest 같은 HTTP 어서션 라이브러리를 추가하지 않음 — Node 22 기준
   내장 러너와 전역 `fetch`만으로 충분
-- mock이나 인메모리 DB 대역 라이브러리(mongodb-memory-server 등)를 쓰지 않고, 로컬 개발용
-  실제 Mongo/Redis에 그대로 붙는다. `createServer()`(DI로 조립만 하고 `listen()`은 안 하는
+- mock이나 인메모리 DB 대역 라이브러리(mongodb-memory-server 등)를 쓰지 않고, 로컬의 실제
+  Mongo/Redis에 붙는다. 단 개발 DB가 아니라 `.env.test`가 가리키는 테스트 전용 DB
+  (`enhance_or_bust_e2e`/`enhance_or_bust_log_e2e`, Redis 1번 `eob_e2e:`)만 쓴다. `createServer()`(DI로 조립만 하고 `listen()`은 안 하는
   팩토리, `server.ts`)를 임시 포트로 띄워 `fetch`로 호출
+- `npm test`는 `.env.test`만 읽고(`.env` 위에 덮어쓰지 않음), 시작할 때 한 번 테스트 전용 DB의
+  컬렉션을 전부 삭제한 뒤 인덱스·시드를 다시 채운다(`scripts/resetE2eDb.ts`). 인덱스는
+  `ensureIndexes.ts`, 시드는 `scripts/applyMasterDataSeed.ts`를 서버/`npm run seed`와 같이 쓴다 —
+  새 컬렉션의 인덱스·시드는 이 두 곳에 추가한다
+- 테스트 실행에서 접속 대상이 허용 목록(로컬 호스트, `_e2e` DB, 0번이 아닌 Redis DB, `eob_e2e:`
+  프리픽스) 밖이면 `infra/e2eGuard.ts`가 클라이언트 생성 전에 멈춘다. 우회 플래그는 두지 않는다.
+  조건과 준비 절차는 `docs/03_DEV_SETUP.md` 5장
 - 각 테스트가 자기 테스트 데이터(플레이어 등)를 직접 만들고 `finally`에서 직접 지운다 —
   테스트 간 공유 상태 없이 독립적으로 격리. `platformType: "test"`로 실제 구글 로그인 유저와
   구분되게 만듦
 - 파일 네이밍: `*.e2e.test.ts`, 대상 라우트 파일 옆에 둔다(예: `enhancementRoutes.ts` ↔
-  `enhancementRoutes.e2e.test.ts`). `npm test`가 `tsx --test`로 이 패턴을 전부 실행
+  `enhancementRoutes.e2e.test.ts`). `npm test`가 `tsx --test`로 `src/**/*.test.ts`를 전부 실행
 
 ## 작업 시 유의사항
 

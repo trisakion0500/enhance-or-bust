@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "tsx watch --env-file=.env src/index.ts",
     "seed": "tsx --env-file=.env src/scripts/seedMasterData.ts",
-    "test": "tsx --test --env-file=.env \"src/**/*.e2e.test.ts\"",
+    "test": "npm run test:reset && tsx --test --env-file=.env.test \"src/**/*.test.ts\"",
+    "test:reset": "tsx --env-file=.env.test src/scripts/resetE2eDb.ts",
     "build": "tsc",
     "start": "node --env-file=.env dist/index.js",
     "prepare": "husky"

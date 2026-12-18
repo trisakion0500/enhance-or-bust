@@ -1,6 +1,9 @@
 import { createClient } from "redis";
 import { config } from "../config/env.js";
+import { guardTestRun } from "./e2eGuard.js";
 import { logger } from "./logger.js";
+
+guardTestRun(config);
 
 /**
  * 연결이 끊긴 뒤 "다운"으로 판정하기까지 버티는 시간 겸, 명령 하나가 끝나길 기다리는 상한

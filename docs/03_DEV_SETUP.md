@@ -122,11 +122,52 @@ npm run dev    # http://localhost:3999 (PORT로 변경 가능)
 npm test
 ```
 
-- Node 내장 테스트 러너(`node:test`)로 `src/**/*.e2e.test.ts`를 전부 실행한다. mock이나
-  인메모리 DB 대역 없이 위에서 띄운 실제 로컬 Mongo/Redis에 그대로 붙는다 — 먼저 `npm run
-  dev`로 서버를 띄워둘 필요는 없다(각 테스트 파일이 `createServer()`로 임시 포트에 직접
-  띄운다).
-- 각 테스트는 자기 테스트 데이터를 직접 만들고 정리한다 — 테스트 간 공유 상태 없음.
+- Node 내장 테스트 러너(`node:test`)로 `src/**/*.test.ts`를 전부 실행한다. mock이나
+  인메모리 DB 대역 없이 위에서 띄운 실제 로컬 Mongo/Redis에 붙되, 개발 DB와 분리된 **테스트
+  전용 DB가 반드시 필요하다**(아래 5.1에서 먼저 준비). 먼저 `npm run dev`로 서버를 띄워둘
+  필요는 없다(각 테스트 파일이 `createServer()`로 임시 포트에 직접 띄운다).
+- 각 테스트는 자기 테스트 데이터를 직접 만들고 정리한다.
+
+**⚠️ 주의**: 이 명령은 실행할 때마다 `.env.test`가 가리키는 메인/로그 DB의 컬렉션을 전부 삭제한 뒤
+인덱스와 시드만 다시 채운다 — 수동으로 만들어둔 데이터가 있다면 전부 사라진다. 운영 DB나 다른
+사람과 공유하는 DB를 가리키게 두지 말 것. DB 리셋만 따로 하고 싶으면 `npm run test:reset`.
+
+개발·운영 DB 보호를 위해 리셋과 테스트 모두 아래 조건을 **전부** 만족할 때만 접속한다. 하나라도
+어긋나면 접속하기 전에 "E2E 접속 중단" 오류로 멈추고, `.env.test`가 없으면 Node가 바로 오류를 낸다.
+
+- 메인/로그 DB 이름(`MONGO_APP_DATABASE`/`MONGO_APP_DATABASE_LOG`)이 `_e2e`로 끝난다
+- `MONGO_URI`의 호스트가 모두 `localhost`/`127.0.0.1`/`::1` 중 하나다(docker compose 서비스명을 쓰게
+  되면 `src/infra/e2eGuard.ts`의 `ALLOWED_MONGO_HOSTS`에 추가)
+- `REDIS_URL`의 DB 번호가 1 이상이고 `REDIS_KEY_PREFIX`가 `eob_e2e:`다
+
+셸 환경변수는 `.env.test`보다 우선한다. 셸에 개발용 값이 남아 있으면 덮어쓰지 않고 위 검사에서 멈춘다.
+
+**구성**:
+
+| 파일 | 역할 |
+|---|---|
+| `src/infra/e2eGuard.ts` | 접속 대상 검사. `mongo.ts`/`mongoLog.ts`/`redis.ts`가 로드될 때 테스트 실행(`node --test` 또는 `*.test.ts` 직접 실행)이면 적용한다 |
+| `src/infra/e2eGuard.test.ts` | 위 검사의 테스트 |
+| `src/scripts/resetE2eDb.ts` | 테스트 전용 DB 리셋(컬렉션 삭제 → 인덱스 → 시드). `npm test`가 테스트 전에 1회 실행 |
+| `src/ensureIndexes.ts` | 전체 인덱스 생성. 서버 기동과 리셋이 같이 쓴다 |
+| `src/scripts/applyMasterDataSeed.ts` | 마스터 데이터 시드. `npm run seed`와 리셋이 같이 쓴다 |
+
+## 5.1 테스트 전용 DB 준비(필수)
+
+`.env.test.example`을 `.env.test`로 복사해 `changeme`를 실제 값으로 채운다. 테스트는 `.env`를 읽지
+않으므로 이후 `.env`에 키를 추가하면 `.env.test`에도 추가한다. `.env.test`는 `.env`와 마찬가지로
+gitignore 대상이라 각자 로컬에서만 관리한다.
+
+```bash
+cp .env.test.example .env.test
+```
+
+DB 계정은 개발용과 별도로, 3.2의 계정 생성 절차를 `enhance_or_bust_e2e`/`enhance_or_bust_log_e2e`
+이름으로 반복해 만든다. 각 계정에 자기 DB의 `readWrite`만 주면 테스트 계정으로는 개발 DB에 접근할
+수 없다. 컬렉션·인덱스·시드는 `npm test`가 만들므로 따로 준비하지 않는다.
+
+Redis는 개발용과 같은 인스턴스를 쓰고 DB 번호와 프리픽스만 나눈다. 테스트가 남긴 세션 키는 리셋
+대상이 아니며 TTL(기본 7일)로 사라진다.
 
 ---
 

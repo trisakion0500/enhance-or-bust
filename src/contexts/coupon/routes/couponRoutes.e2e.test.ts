@@ -27,7 +27,7 @@ import { createCouponS2sClient } from "../infrastructure/couponS2sClient.js";
  * (`COUPON_PLATFORM_TEST_LOGIN_ID`/`COUPON_PLATFORM_TEST_PASSWORD`)가 없으면 건너뛴다. 계정을
  * 지정했는데 서버에 붙지 못하면 건너뛰지 않고 실패한다.
  *
- * 실제 EOB 프로젝트와 `.env`의 쿠폰 키는 건드리지 않고 테스트 전용 프로젝트(`EOB_E2E`)를 쓴다.
+ * 실제 EOB 프로젝트와 `.env.test`의 쿠폰 키는 건드리지 않고 테스트 전용 프로젝트(`EOB_E2E`)를 쓴다.
  * coupon_platform은 물리 삭제를 지원하지 않아 이 프로젝트는 재사용하고, 테스트 캠페인은
  * 종료(status=4) 상태로 남는다.
  * @author trisakion

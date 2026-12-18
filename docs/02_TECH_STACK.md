@@ -86,12 +86,23 @@
 | `COUPON_CONFIRM_RETRY_DELAYS_MS` | `1000,3000` | 쿠폰 confirm 즉시 재시도 간격(ms, 콤마 구분) |
 | `COUPON_PLATFORM_TEST_LOGIN_ID` / `COUPON_PLATFORM_TEST_PASSWORD` | — | 쿠폰 e2e 전용 coupon_platform 콘솔 계정. 없으면 해당 테스트를 건너뜀 |
 
+테스트는 `.env` 대신 `.env.test`만 읽는다(`.env.test.example` 복사). 키 목록은 위와 같고 아래 값만
+개발용과 달라야 한다 — 어긋나면 접속 전에 멈춘다(`docs/03_DEV_SETUP.md` 5장).
+
+| 변수 | 테스트 값 | 허용 조건 |
+|---|---|---|
+| `MONGO_URI` | `mongodb://127.0.0.1:27017/?replicaSet=rs0` | 호스트가 모두 `localhost`/`127.0.0.1`/`::1` |
+| `MONGO_APP_DATABASE` / `MONGO_APP_DATABASE_LOG` | `enhance_or_bust_e2e` / `enhance_or_bust_log_e2e` | 둘 다 `_e2e`로 끝남 |
+| `REDIS_URL` | `redis://127.0.0.1:6380/1` | DB 번호가 1 이상(생략하면 0번이라 거부) |
+| `REDIS_KEY_PREFIX` | `eob_e2e:` | 이 값만 허용 |
+
 ## 실행 스크립트 (`package.json`)
 
 | 명령 | 설명 |
 |---|---|
 | `npm run dev` | `tsx watch --env-file=.env src/index.ts` — 파일 변경 시 자동 재시작 |
 | `npm run seed` | 마스터 데이터 시드 |
-| `npm test` | `tsx --test`로 `src/**/*.e2e.test.ts` 전체 실행(로컬 Mongo/Redis 필요) |
+| `npm test` | 테스트 전용 DB를 리셋한 뒤 `tsx --test`로 `src/**/*.test.ts` 전체 실행(로컬 Mongo/Redis와 `.env.test` 필요) |
+| `npm run test:reset` | 테스트 전용 DB 리셋만 단독 실행 |
 | `npm run build` | `tsc` — `dist/` 산출 |
 | `npm start` | `node --env-file=.env dist/index.js` |

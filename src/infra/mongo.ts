@@ -1,6 +1,9 @@
 import { MongoClient } from "mongodb";
 import { config } from "../config/env.js";
+import { guardTestRun } from "./e2eGuard.js";
 import { logger } from "./logger.js";
+
+guardTestRun(config);
 
 /**
  * 메인 앱 DB(`enhance_or_bust`) 전용 MongoDB 클라이언트. 로그 DB용 클라이언트({@link ../infra/mongoLog.js})와는

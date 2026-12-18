@@ -23,7 +23,7 @@ import { createServer } from "../../../server.js";
  * 설정 저장 API(`save-stage-configs`), 합성 규칙 저장 API(`save-synthesis-rules`), 재화/카드
  * 지급 API(`grant-mail`) 검증을 다룬다. 다른 GM 조회 엔드포인트는 파라미터가 거의 없어
  * (마스터데이터 덤프/로그 조회) 검증 실패 경로 자체가 얇아 별도 테스트를 두지 않았다
- * (`17_GM_API.md` 참고). `GM_PLATFORM_API_KEY`가 `.env`에 없어도 돌아가도록
+ * (`17_GM_API.md` 참고). `GM_PLATFORM_API_KEY`가 `.env.test`에 없어도 돌아가도록
  * 그때는 테스트용 키를 채워 `X-API-Key` 헤더로 실어 보낸다.
  * @author trisakion
  * @modified 2026-10-01 trisakion 재화/카드 지급(POST /gm/grant-mail) 테스트 추가
@@ -60,8 +60,10 @@ after(async () => {
   await db.collection(COLLECTIONS.MASTER_ENHANCEMENT_RULES).deleteMany({ minTargetEnhancementLevel: { $gte: 16, $lte: 20 } });
   await db.collection(COLLECTIONS.MASTER_STAGE_CONFIGS).deleteMany({ stageId: TEST_UNREFERENCED_STAGE_ID });
   await db.collection<{ _id: string }>(COLLECTIONS.PLAYERS).deleteMany({ _id: { $in: createdPlayerIds } });
+  // 지급 로그에는 수신자 ID가 없어(actorId="GM") 테스트 플레이어의 우편 ID로 찾아 지운다.
+  const mailIds = await db.collection(COLLECTIONS.MAILBOX).distinct("_id", { playerId: { $in: createdPlayerIds } });
+  await mongoLogClient.db(config.mongoAppDatabaseLog).collection(COLLECTIONS.LOG_MAILBOX).deleteMany({ "changes.mailId": { $in: mailIds } });
   await db.collection(COLLECTIONS.MAILBOX).deleteMany({ playerId: { $in: createdPlayerIds } });
-  await mongoLogClient.db(config.mongoAppDatabaseLog).collection(COLLECTIONS.LOG_MAILBOX).deleteMany({ "changes.sourceType": "gm_grant" });
   await new Promise(resolve => httpServer.close(resolve));
   await mongoClient.close();
   await mongoLogClient.close();

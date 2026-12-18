@@ -6,7 +6,7 @@
 import cron from "node-cron";
 import { config } from "./config/env.js";
 import { connectMongo, mongoClient } from "./infra/mongo.js";
-import { connectMongoLog, ensureLogIndexes, mongoLogClient } from "./infra/mongoLog.js";
+import { connectMongoLog, mongoLogClient } from "./infra/mongoLog.js";
 import { logger } from "./infra/logger.js";
 import { masterDataCache } from "./shared-kernel/masterData/masterDataCache.js";
 import {
@@ -19,10 +19,9 @@ import { MongoPlayerRepository } from "./contexts/player/infrastructure/mongoPla
 import { MongoMailboxRepository } from "./contexts/mailbox/infrastructure/mongoMailboxRepository.js";
 import { runMailboxCleanupJob } from "./contexts/mailbox/application/mailboxCleanupService.js";
 import { createCouponS2sClient } from "./contexts/coupon/infrastructure/couponS2sClient.js";
-import { ensureCouponRedemptionIndexes } from "./contexts/coupon/infrastructure/couponRedemptionStore.js";
-import { ensureAttendanceIndexes } from "./contexts/attendance/infrastructure/attendanceStore.js";
 import { reconcileUnconfirmedCoupons } from "./contexts/coupon/application/couponService.js";
 import { connectRedis, redisClient } from "./infra/redis.js";
+import { ensureAllIndexes } from "./ensureIndexes.js";
 import { createServer } from "./server.js";
 
 /**
@@ -47,21 +46,17 @@ async function connectOrExit<T>(promise: Promise<T>, label: string): Promise<T> 
 
 const db = await connectOrExit(connectMongo(), "MongoDB");
 const logDb = await connectOrExit(connectMongoLog(), "MongoDB(로그)");
-await ensureLogIndexes(logDb);
 await connectOrExit(connectRedis(), "Redis");
 logger.info(`connected to mongo db "${db.databaseName}", log db "${logDb.databaseName}", and redis`);
 
+await ensureAllIndexes(db, logDb);
 await masterDataCache.loadAll(db);
 await startMasterDataWatch(db);
 startMasterDataPolling(db);
 logger.info("마스터 데이터 캐시 적재 완료, change stream/폴링 워처 시작");
 
 const playerRepository = new MongoPlayerRepository(db);
-await playerRepository.ensureIndexes();
 const mailboxRepository = new MongoMailboxRepository(db);
-await mailboxRepository.ensureIndexes();
-await ensureCouponRedemptionIndexes(db);
-await ensureAttendanceIndexes(db);
 const app = createServer(playerRepository, mailboxRepository, db);
 const httpServer = app.listen(config.port, () => {
   logger.info(`listening on port ${config.port}`);

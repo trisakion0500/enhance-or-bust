@@ -269,7 +269,7 @@ MongoDB는 반드시 **replica set**으로 띄워야 한다(Change Streams/우�
 |---|---|
 | `npm run dev` | 개발 서버 실행(파일 변경 시 자동 재시작) |
 | `npm run seed` | 마스터 데이터 시드 |
-| `npm test` | e2e 테스트 실행(로컬 Mongo/Redis에 실제로 붙어서 검증) |
+| `npm test` | e2e 테스트 실행(로컬 Mongo/Redis의 테스트 전용 DB에 붙어서 검증, `.env.test` 필요 — [준비 절차](docs/03_DEV_SETUP.md#5-테스트)) |
 | `npm run build` | TypeScript 컴파일(`dist/`) |
 | `npm start` | 빌드된 결과물 실행(프로덕션용) |
 
