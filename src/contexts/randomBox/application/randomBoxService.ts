@@ -9,7 +9,7 @@ import { masterDataCache } from "../../../shared-kernel/masterData/masterDataCac
 import { withOptimisticRetry } from "../../../shared-kernel/optimisticPlayerWrite.js";
 import { pickCustomBoxTemplate, pickGrade, pickUniformCardTemplate } from "../domain/randomBoxDraw.js";
 import type { RandomBoxType } from "../domain/randomBoxType.js";
-import { writeAuditLog } from "../../../shared-kernel/auditLog.js";
+import { playerActor, writeAuditLog } from "../../../shared-kernel/auditLog.js";
 import { COLLECTIONS } from "../../../shared-kernel/collectionNames.js";
 
 /** 랜덤박스 뽑기 결과 — 종류(gradeRate/custom) 무관 공통 형태.
@@ -45,7 +45,8 @@ export async function drawGradeRateBox(
   return withOptimisticRetry(playerId, playerRepository, player => applyGradeRateDraw(player, boxId), {
     onSaved: result =>
       writeAuditLog(COLLECTIONS.LOG_RANDOM_BOX, {
-        actorId: playerId,
+        ...playerActor(playerId),
+        targetPlayerId: playerId,
         action: "draw",
         changes: { boxType: "gradeRate", boxId, resultCardId: result.resultCardId, resultTemplateId: result.resultTemplateId },
       }),
@@ -73,7 +74,8 @@ export async function drawCustomBox(
   return withOptimisticRetry(playerId, playerRepository, player => applyCustomDraw(player, boxId), {
     onSaved: result =>
       writeAuditLog(COLLECTIONS.LOG_RANDOM_BOX, {
-        actorId: playerId,
+        ...playerActor(playerId),
+        targetPlayerId: playerId,
         action: "draw",
         changes: { boxType: "custom", boxId, resultCardId: result.resultCardId, resultTemplateId: result.resultTemplateId },
       }),

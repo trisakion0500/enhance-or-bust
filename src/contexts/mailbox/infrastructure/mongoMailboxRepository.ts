@@ -160,9 +160,20 @@ export class MongoMailboxRepository implements MailboxRepository {
       throw new BusinessException(ERROR_MAP.MAILBOX.NOT_CLAIMED, { mailId });
   }
 
-  async deleteExpiredBefore(cutoff: Date): Promise<number> {
-    const result = await this.mailboxCollection.deleteMany({ expiresAt: { $lt: cutoff } });
-    return result.deletedCount;
+  async deleteExpiredBefore(cutoff: Date): Promise<{ deletedCount: number; byPlayer: { playerId: string; mailIds: string[] }[] }> {
+    // 만료 조건으로 다시 지우지 않고 여기서 모은 ID로만 지운다 — 그래야 목록에 없는(=로그에 남지
+    // 않는) 우편이 지워지는 일이 없다. ID 목록이 한 명령에 너무 커지지 않게 플레이어별로 나눈다.
+    const byPlayer = await this.mailboxCollection
+      .aggregate<{ playerId: string; mailIds: string[] }>([
+        { $match: { expiresAt: { $lt: cutoff } } },
+        { $group: { _id: "$playerId", mailIds: { $push: "$_id" } } },
+        { $project: { _id: 0, playerId: "$_id", mailIds: 1 } },
+      ])
+      .toArray();
+    let deletedCount = 0;
+    for (const { mailIds } of byPlayer)
+      deletedCount += (await this.mailboxCollection.deleteMany({ _id: { $in: mailIds } })).deletedCount;
+    return { deletedCount, byPlayer };
   }
 
   /**

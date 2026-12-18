@@ -20,6 +20,15 @@
 `gmRoutes`를 다른 라우터보다 먼저 마운트하고, `gmApiKeyAuth`도 라우트별로 붙인다
 (`server.ts`/`gmRoutes.ts` 주석 참고). 상세는 `09_AUTH_SECURITY.md`.
 
+## 운영자 식별 헤더
+
+API Key는 프로젝트 공용이라 운영자 개인을 알 수 없다. 그래서 지급(`grant-mail`)은 다음 헤더로
+누가 실행했는지 받아 감사 로그에 남긴다: `X-GM-Operator-Id`(운영자), `X-GM-Approver-Id`(승인자),
+`X-GM-Execution-Id`(실행 이력 ID). 요청 본문은 운영자가 화면에서 채우는 값이라 신원으로 쓰지
+않는다. 운영자 헤더가 없으면 지급은 처리하되 `GM_UNKNOWN`으로 남기고 경고 로그를 남긴다.
+**gm_platform은 아직 이 헤더를 보내지 않는다** — 그쪽에 추가되기 전까지 GM 지급은 모두
+`GM_UNKNOWN`으로 기록된다.
+
 ## 응답 규약
 
 gm_platform의 apiExecution은 등록된 API를 항상 `POST {api_base_url}{endpoint}`로
@@ -35,8 +44,8 @@ gm_platform의 apiExecution은 등록된 API를 항상 `POST {api_base_url}{endp
   /gm/get-player-cards`(보유 카드, playerId 필수)
 - **재화/카드 지급**: `POST /gm/grant-mail` — 골드/강화석/다이아/카드를 한 번에 우편으로
   지급한다(기존 보상 지급과 동일하게 Mailbox 경유, `sourceType: "gm_grant"`). `reason`(지급
-  사유) 필수 — 플레이어에겐 노출 안 하고 감사 로그에만 남기며, actorId도 플레이어 본인이
-  아니라 `"GM"` sentinel로 구분한다. 과거 한때 있었다가 지운 `GRANT_CURRENCY`/`GRANT_CARD`
+  사유) 필수 — 플레이어에겐 노출 안 하고 감사 로그에만 남기며, 행위자는 플레이어
+  본인이 아니라 GM 운영자로 구분한다(위 "운영자 식별 헤더"). 과거 한때 있었다가 지운 `GRANT_CURRENCY`/`GRANT_CARD`
   (status=0으로 중지)를 재화/카드 지급 하나로 통합한 버전 — **지급만 다루고 회수(차감)는
   다루지 않는다**(회수는 즉시반영이 필요한 별개 성격이라 범위 밖, 상세는 `17_GM_API.md`).
 - **시드데이터(마스터데이터) 조회**: `master_*` 컬렉션 13종, 컬렉션당 엔드포인트 하나씩
@@ -104,8 +113,8 @@ gm_platform의 apiExecution은 등록된 API를 항상 `POST {api_base_url}{endp
   절과 `23_GAME_DESIGN_ATTENDANCE.md` 참고.
 - **유저고유번호(playerId)별 감사 로그 조회**: 감사 로그 6종을 컬렉션당 엔드포인트로
   분리(`get-auth-logs`/`get-enhancement-logs`/`get-synthesis-logs`/
-  `get-battle-stage-logs`/`get-mailbox-logs`/`get-attendance-logs`). `playerId` 필수,
-  `fromDate`/`toDate`로 기간 필터.
+  `get-battle-stage-logs`/`get-mailbox-logs`/`get-attendance-logs`). `playerId` 필수(행위자가
+  아니라 대상 플레이어 기준), `fromDate`/`toDate`로 기간 필터.
 
 ## 왜 컬렉션당 엔드포인트를 따로 두는가
 

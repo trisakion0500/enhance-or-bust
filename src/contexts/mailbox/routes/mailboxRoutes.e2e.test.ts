@@ -11,6 +11,7 @@ import { Player } from "../../player/domain/player.js";
 import { connectMongo, mongoClient } from "../../../infra/mongo.js";
 import { connectMongoLog, mongoLogClient } from "../../../infra/mongoLog.js";
 import { masterDataCache } from "../../../shared-kernel/masterData/masterDataCache.js";
+import { playerActor } from "../../../shared-kernel/auditLog.js";
 import { COLLECTIONS } from "../../../shared-kernel/collectionNames.js";
 import { MongoMailboxRepository } from "../infrastructure/mongoMailboxRepository.js";
 import { MongoPlayerRepository } from "../../player/infrastructure/mongoPlayerRepository.js";
@@ -111,7 +112,7 @@ async function deleteMailReq(mailId: string, cookie: string) {
 test("발송된 우편이 목록에 나타나고, 수령하면 골드/강화석/카드가 지급된다", async () => {
   const { playerId, cookie } = await createTestPlayer();
   try {
-    await sendMail(playerId, "스테이지 클리어 보상", { gold: 100, enhancementStone: 3, cardTemplateIds: ["N_01"] }, "test", randomUUID(), mailboxRepository);
+    await sendMail(playerId, "스테이지 클리어 보상", { gold: 100, enhancementStone: 3, cardTemplateIds: ["N_01"] }, "test", randomUUID(), playerActor(playerId), mailboxRepository);
 
     const { body: listBody } = await listMails(cookie);
     assert.equal(listBody.mails.length, 1);
@@ -136,7 +137,7 @@ test("발송된 우편이 목록에 나타나고, 수령하면 골드/강화석/
 test("이미 수령한 우편을 다시 수령하면 409/7002로 거부된다", async () => {
   const { playerId, cookie } = await createTestPlayer();
   try {
-    await sendMail(playerId, "테스트 우편", { gold: 10 }, "test", randomUUID(), mailboxRepository);
+    await sendMail(playerId, "테스트 우편", { gold: 10 }, "test", randomUUID(), playerActor(playerId), mailboxRepository);
     const { body: listBody } = await listMails(cookie);
     const mailId = listBody.mails[0].mailId;
 
@@ -153,7 +154,7 @@ test("존재하지 않거나 남의 우편을 수령하면 404/7001로 거부된
   const { playerId: ownerId, cookie: ownerCookie } = await createTestPlayer();
   const { playerId: otherId, cookie: otherCookie } = await createTestPlayer();
   try {
-    await sendMail(ownerId, "테스트 우편", { gold: 10 }, "test", randomUUID(), mailboxRepository);
+    await sendMail(ownerId, "테스트 우편", { gold: 10 }, "test", randomUUID(), playerActor(ownerId), mailboxRepository);
     const { body: listBody } = await listMails(ownerCookie);
     const mailId = listBody.mails[0].mailId;
 
@@ -192,8 +193,8 @@ test("동일 sourceType+sourceId로 두 번 발송해도 우편은 1건만 생�
   const { playerId, cookie } = await createTestPlayer();
   const sourceId = randomUUID();
   try {
-    await sendMail(playerId, "중복 발송 테스트", { gold: 10 }, "test", sourceId, mailboxRepository);
-    await sendMail(playerId, "중복 발송 테스트", { gold: 10 }, "test", sourceId, mailboxRepository);
+    await sendMail(playerId, "중복 발송 테스트", { gold: 10 }, "test", sourceId, playerActor(playerId), mailboxRepository);
+    await sendMail(playerId, "중복 발송 테스트", { gold: 10 }, "test", sourceId, playerActor(playerId), mailboxRepository);
 
     const { body: listBody } = await listMails(cookie);
     assert.equal(listBody.mails.length, 1);
@@ -205,7 +206,7 @@ test("동일 sourceType+sourceId로 두 번 발송해도 우편은 1건만 생�
 test("인벤토리가 상한에 도달한 상태에서 카드 첨부 우편을 수령하면 409/7004로 거부되고 미수령 상태로 남는다", async () => {
   const { playerId, cookie } = await createTestPlayer(config.inventorySlotCap);
   try {
-    await sendMail(playerId, "카드 보상", { gold: 50, cardTemplateIds: ["N_01"] }, "test", randomUUID(), mailboxRepository);
+    await sendMail(playerId, "카드 보상", { gold: 50, cardTemplateIds: ["N_01"] }, "test", randomUUID(), playerActor(playerId), mailboxRepository);
     const { body: listBody } = await listMails(cookie);
     const mailId = listBody.mails[0].mailId;
 
@@ -227,7 +228,7 @@ test("인벤토리가 상한에 도달한 상태에서 카드 첨부 우편을 �
 test("인벤토리가 상한 바로 아래일 때 카드 1장 수령은 상한에 딱 맞아 성공한다", async () => {
   const { playerId, cookie } = await createTestPlayer(config.inventorySlotCap - 1);
   try {
-    await sendMail(playerId, "카드 보상", { cardTemplateIds: ["N_01"] }, "test", randomUUID(), mailboxRepository);
+    await sendMail(playerId, "카드 보상", { cardTemplateIds: ["N_01"] }, "test", randomUUID(), playerActor(playerId), mailboxRepository);
     const { body: listBody } = await listMails(cookie);
     const mailId = listBody.mails[0].mailId;
 
@@ -245,7 +246,7 @@ test("인벤토리가 상한 바로 아래일 때 카드 1장 수령은 상한�
 test("수령한 우편을 삭제하면 목록에서 사라진다", async () => {
   const { playerId, cookie } = await createTestPlayer();
   try {
-    await sendMail(playerId, "테스트 우편", { gold: 10 }, "test", randomUUID(), mailboxRepository);
+    await sendMail(playerId, "테스트 우편", { gold: 10 }, "test", randomUUID(), playerActor(playerId), mailboxRepository);
     const { body: listBody } = await listMails(cookie);
     const mailId = listBody.mails[0].mailId;
 
@@ -264,7 +265,7 @@ test("수령한 우편을 삭제하면 목록에서 사라진다", async () => {
 test("미수령 우편을 삭제하려 하면 409/7005로 거부된다", async () => {
   const { playerId, cookie } = await createTestPlayer();
   try {
-    await sendMail(playerId, "테스트 우편", { gold: 10 }, "test", randomUUID(), mailboxRepository);
+    await sendMail(playerId, "테스트 우편", { gold: 10 }, "test", randomUUID(), playerActor(playerId), mailboxRepository);
     const { body: listBody } = await listMails(cookie);
     const mailId = listBody.mails[0].mailId;
 

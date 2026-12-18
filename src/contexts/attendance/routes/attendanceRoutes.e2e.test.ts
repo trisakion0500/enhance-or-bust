@@ -296,8 +296,8 @@ test("GENERAL 출석부가 종료되면 같은 문서가 in-place로 리셋되�
 
     const resetLog = await mongoLogClient
       .db(config.mongoAppDatabaseLog)
-      .collection<{ actorId: string; action: string; changes: { defId: string; rotationCount: number } }>(COLLECTIONS.LOG_ATTENDANCE)
-      .findOne({ actorId: playerId, action: "reset" });
+      .collection<{ targetPlayerId: string; action: string; changes: { defId: string; rotationCount: number } }>(COLLECTIONS.LOG_ATTENDANCE)
+      .findOne({ targetPlayerId: playerId, action: "reset" });
     assert.ok(resetLog);
     assert.equal(resetLog!.changes.defId, GENERAL_LAUNCH_DEF_ID);
     assert.equal(resetLog!.changes.rotationCount, 1); // 리셋되기 직전 옛 사이클의 rotationCount

@@ -2,7 +2,7 @@ import type { Db } from "mongodb";
 import { logger } from "../../../infra/logger.js";
 import { tryClaimBatchRun } from "../../../shared-kernel/batchRunGuard.js";
 import type { MailboxRepository } from "../domain/mailboxRepository.js";
-import { writeAuditLog, SYSTEM_ACTOR } from "../../../shared-kernel/auditLog.js";
+import { SYSTEM_ACTORS, writeAuditLog } from "../../../shared-kernel/auditLog.js";
 import { COLLECTIONS } from "../../../shared-kernel/collectionNames.js";
 
 /** `system_batch_runs` 마커에 쓰이는 이 배치의 고유 식별자. */
@@ -19,6 +19,7 @@ const JOB_NAME = "mailbox_cleanup";
  * @param retentionMonths 만료 후 이 개월 수보다 오래된 우편만 삭제 대상
  * @author trisakion
  * @modified trisakion 생성 이후 수정 이력 있음(상세 날짜/내용은 소급 정리 대상 밖 — git log 참고)
+ * @modified 2026-12-18 trisakion 배치 요약 1건에 더해 플레이어별 삭제 로그(action "cleanup")를 추가
  */
 export async function runMailboxCleanupJob(db: Db, mailboxRepository: MailboxRepository, retentionMonths: number): Promise<void> {
   const period = new Date().toISOString().slice(0, 7); // YYYY-MM
@@ -31,14 +32,23 @@ export async function runMailboxCleanupJob(db: Db, mailboxRepository: MailboxRep
   // 이번 달 1일 00:00:00.000을 기준점으로 고정한 뒤 개월 수만 빼서 실행 시각과 무관하게 만든다.
   const now = new Date();
   const cutoff = new Date(now.getFullYear(), now.getMonth() - retentionMonths, 1, 0, 0, 0, 0);
-  const deletedCount = await mailboxRepository.deleteExpiredBefore(cutoff);
+  const { deletedCount, byPlayer } = await mailboxRepository.deleteExpiredBefore(cutoff);
   logger.info(`[${JOB_NAME}] ${cutoff.toISOString()} 이전 만료 우편 ${deletedCount}건 삭제 완료`);
 
   // 삭제된 게 없으면(상태 변경 없음) 다른 도메인과 동일한 기준으로 로그도 남기지 않는다.
   if (deletedCount > 0)
     await writeAuditLog(COLLECTIONS.LOG_MAILBOX, {
-      actorId: SYSTEM_ACTOR,
+      ...SYSTEM_ACTORS.MAILBOX_CLEANUP,
+      targetPlayerId: null,
       action: "cleanupBatch",
       changes: { cutoff: cutoff.toISOString(), deletedCount },
+    });
+  // 위 요약과 별개로, 플레이어별 조회에서도 사라진 우편을 확인할 수 있게 한 명당 1건씩 남긴다.
+  for (const { playerId, mailIds } of byPlayer)
+    await writeAuditLog(COLLECTIONS.LOG_MAILBOX, {
+      ...SYSTEM_ACTORS.MAILBOX_CLEANUP,
+      targetPlayerId: playerId,
+      action: "cleanup",
+      changes: { mailIds },
     });
 }

@@ -3,7 +3,7 @@ import type { Db } from "mongodb";
 import { BusinessException } from "../../../shared-kernel/businessException.js";
 import { ERROR_MAP } from "../../../shared-kernel/errorMap.js";
 import { COLLECTIONS } from "../../../shared-kernel/collectionNames.js";
-import { writeAuditLog } from "../../../shared-kernel/auditLog.js";
+import { playerActor, SYSTEM_ACTORS, writeAuditLog } from "../../../shared-kernel/auditLog.js";
 import { addDaysToDateString, daysBetweenDateStrings, todayDateString } from "../../../shared-kernel/dateUtil.js";
 import { masterDataCache } from "../../../shared-kernel/masterData/masterDataCache.js";
 import { mongoClient } from "../../../infra/mongo.js";
@@ -175,11 +175,12 @@ async function grantTodayIfNeeded(
 
   const attachments = toAttachments(instance.snapshot.rewards.filter(r => r.day === currentDay));
   const sourceId = `${playerId}_${instance.defId}_${currentDay}`;
-  const inserted = await sendMail(playerId, mailTitle(instance, currentDay), attachments, attendanceSourceType(instance.type), sourceId, mailboxRepository);
+  const inserted = await sendMail(playerId, mailTitle(instance, currentDay), attachments, attendanceSourceType(instance.type), sourceId, SYSTEM_ACTORS.ATTENDANCE, mailboxRepository);
   await addAttendedDay(db, instance._id, currentDay);
   if (inserted)
     await writeAuditLog(COLLECTIONS.LOG_ATTENDANCE, {
-      actorId: playerId,
+      ...SYSTEM_ACTORS.ATTENDANCE,
+      targetPlayerId: playerId,
       action: "attend",
       changes: { defId: instance.defId, type: instance.type, day: currentDay, attachments },
     });
@@ -218,7 +219,8 @@ async function issueInstanceIfRotationAllowed(db: Db, playerId: string, def: Att
 
   if (result.previous)
     await writeAuditLog(COLLECTIONS.LOG_ATTENDANCE, {
-      actorId: playerId,
+      ...SYSTEM_ACTORS.ATTENDANCE,
+      targetPlayerId: playerId,
       action: "reset",
       changes: {
         defId: def.defId,
@@ -232,7 +234,8 @@ async function issueInstanceIfRotationAllowed(db: Db, playerId: string, def: Att
     });
   else
     await writeAuditLog(COLLECTIONS.LOG_ATTENDANCE, {
-      actorId: playerId,
+      ...SYSTEM_ACTORS.ATTENDANCE,
+      targetPlayerId: playerId,
       action: "issue",
       changes: { defId: def.defId, type: def.type, startDate: result.instance.startDate, endDate: result.instance.endDate },
     });
@@ -453,12 +456,14 @@ export async function purchaseCatchup(
   }
 
   await writeAuditLog(COLLECTIONS.LOG_ATTENDANCE, {
-    actorId: playerId,
+    ...playerActor(playerId),
+    targetPlayerId: playerId,
     action: "catchup_purchase",
     changes: { defId, type: result!.type, day, price: result!.price, attachments: result!.attachments },
   });
   await writeAuditLog(COLLECTIONS.LOG_MAILBOX, {
-    actorId: playerId,
+    ...playerActor(playerId),
+    targetPlayerId: playerId,
     action: "send",
     changes: { title: result!.title, attachments: result!.attachments, sourceType: attendanceSourceType(result!.type), sourceId: `${playerId}_${defId}_${day}` },
   });

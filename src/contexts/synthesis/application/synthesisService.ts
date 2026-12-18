@@ -6,7 +6,7 @@ import type { Player } from "../../player/domain/player.js";
 import type { PlayerRepository } from "../../player/domain/playerRepository.js";
 import { masterDataCache } from "../../../shared-kernel/masterData/masterDataCache.js";
 import { withOptimisticRetry } from "../../../shared-kernel/optimisticPlayerWrite.js";
-import { writeAuditLog } from "../../../shared-kernel/auditLog.js";
+import { playerActor, writeAuditLog } from "../../../shared-kernel/auditLog.js";
 import { COLLECTIONS } from "../../../shared-kernel/collectionNames.js";
 import type { GradeUpgradeSynthesisRule, EnhanceMaterialSynthesisRule } from "../domain/synthesisRule.js";
 
@@ -48,7 +48,8 @@ export async function synthesizeGradeUpgrade(
   return withOptimisticRetry(playerId, playerRepository, player => applyGradeUpgrade(player, materialCardIds), {
     onSaved: result =>
       writeAuditLog(COLLECTIONS.LOG_SYNTHESIS, {
-        actorId: playerId,
+        ...playerActor(playerId),
+        targetPlayerId: playerId,
         action: "gradeUpgrade",
         changes: { materialCardIds, success: result.success, resultCardId: result.resultCardId, resultTemplateId: result.resultTemplateId },
       }),
@@ -78,7 +79,8 @@ export async function synthesizeEnhanceMaterial(
   return withOptimisticRetry(playerId, playerRepository, player => applyEnhanceMaterial(player, targetCardId, materialCardIds), {
     onSaved: result =>
       writeAuditLog(COLLECTIONS.LOG_SYNTHESIS, {
-        actorId: playerId,
+        ...playerActor(playerId),
+        targetPlayerId: playerId,
         action: "enhanceMaterial",
         changes: { targetCardId, materialCardIds, enhancementLevel: result.enhancementLevel },
       }),

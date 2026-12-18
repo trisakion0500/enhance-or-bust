@@ -73,9 +73,8 @@ GM 운영자가 플레이어에게 재화(골드/강화석/다이아)/카드를 
 인벤토리 슬롯 상한 검증 등을 새로 만들지 않고 그대로 재사용한다. **지급(grant)만 다루고
 회수(차감)는 다루지 않는다** — 회수는 플레이어가 수령을 미루면 의미가 없는 즉시반영 성격의
 별도 기능이라 이 API의 대상이 아니다. `reason`은 왜 지급하는지 적는 사유로 **필수**이며,
-플레이어에게는 노출되지 않고 감사 로그(`log_mailbox`)에만 남는다 — 감사 로그의 `actorId`는
-플레이어 본인이 아니라 `"GM"` sentinel로 기록돼, 플레이어가 직접 받은 보상과 구분된다(GM
-인증이 공용 API Key라 운영자 개인까지는 식별하지 못함). 골드/강화석/다이아는
+플레이어에게는 노출되지 않고 감사 로그(`log_mailbox`)에만 남는다 — 감사 로그의 행위자는
+플레이어 본인이 아니라 아래 헤더로 받은 GM 운영자로 기록된다. 골드/강화석/다이아는
 `gold`/`enhancementStone`/`diamond` 고정 필드로 받고, 그 외 아이템(현재는 카드만)은
 `itemType`/`itemId`/`quantity` 한 슬롯으로 받는다 — gm_platform 입력칸이 JSON 배열을
 다루려면 운영자가 직접 JSON을 타이핑해야 해서(실사용성 낮음) 배열 대신 단일 슬롯을 택했다
@@ -85,6 +84,16 @@ GM 운영자가 플레이어에게 재화(골드/강화석/다이아)/카드를 
 정수, 그만큼 새 카드 인스턴스 생성)가 함께 있어야 한다. `gold`/`enhancementStone`/`diamond`/
 `itemType` 중 최소 하나는 있어야 한다. 응답은 KEY_VALUE/GRID로 보여줄 데이터가 없어
 `data: []`를 반환한다(지급 성공 여부는 `result`로 판단). **X-API-Key 필요.**
+
+**요청 헤더**(`X-API-Key` 외, 전부 선택)
+
+| 헤더 | 감사 로그에 남는 곳 |
+|---|---|
+| `X-GM-Operator-Id` | `actorId`(`actorType`은 `GM`). 없거나 비어 있으면 `GM_UNKNOWN`으로 남기고 서버가 경고 로그를 남긴다(지급은 정상 처리) |
+| `X-GM-Approver-Id` | `changes.approverId`(있을 때만) |
+| `X-GM-Execution-Id` | `changes.executionId`(있을 때만) |
+
+이 값들은 헤더에서만 읽는다 — 요청 본문에 비슷한 필드가 있어도 무시한다.
 
 **요청 body**
 ```json
@@ -545,7 +554,8 @@ templateId)` 중복, 존재하지 않는 stageId/templateId 참조)
 
 감사 로그 6종(`log_auth`/`log_enhancement`/`log_synthesis`/`log_battle_stage`/
 `log_mailbox`/`log_attendance`, `08_AUDIT_LOG_POLICY.md` 참고)을 컬렉션당 엔드포인트 하나씩 `playerId`로
-필터해 조회한다. `playerId`는 **필수**다(오타로 조회 대상이 잘못돼도 "로그 없음"과
+필터해 조회한다. 행위자(`actorId`)가 아니라 그 일이 일어난 플레이어(`targetPlayerId`) 기준이라,
+시스템이나 GM이 그 플레이어에게 한 일도 함께 나온다. `playerId`는 **필수**다(오타로 조회 대상이 잘못돼도 "로그 없음"과
 "플레이어 없음"을 구분하도록, 로그 조회 전에 플레이어 존재를 먼저 확인한다). `fromDate`/
 `toDate`(ISO 8601 문자열, 둘 다 선택)로 기간을 좁힐 수 있다 — 둘 다 없으면 최근
 `occurredAt` 순 최대 200건. 원본 `changes`는 컬렉션/액션마다(예: log_synthesis의
@@ -560,7 +570,7 @@ gradeUpgrade/enhanceMaterial) 필드가 달라, gm_platform 그리드가 1차원
 | `POST /gm/get-enhancement-logs` | `log_enhancement` | `cardId`, `success`, `destroyed`, `enhancementLevel` |
 | `POST /gm/get-synthesis-logs` | `log_synthesis` | `materialCardIds`, `success`, `resultCardId`/`resultTemplateId`(gradeUpgrade만), `targetCardId`/`enhancementLevel`(enhanceMaterial만) |
 | `POST /gm/get-battle-stage-logs` | `log_battle_stage` | `stageId`, `clearedStage`, `rewardGold`, `rewardEnhancementStone`, `rewardCardTemplateId`, `mailSourceId` |
-| `POST /gm/get-mailbox-logs` | `log_mailbox` | `mailId`, `title`/`sourceType`/`sourceId`(send만), `attachments.gold`/`attachments.enhancementStone`/`attachments.diamond`/`attachments.cardTemplateIds`(send/claim만), `cutoff`/`deletedCount`(cleanupBatch만) |
+| `POST /gm/get-mailbox-logs` | `log_mailbox` | `mailId`, `title`/`sourceType`/`sourceId`(send만), `attachments.gold`/`attachments.enhancementStone`/`attachments.diamond`/`attachments.cardTemplateIds`(send/claim만), `reason`/`approverId`/`executionId`(GM 지급 send만), `mailIds`(cleanup만). 배치 요약(`cleanupBatch`)은 대상 플레이어가 없어 나오지 않는다 |
 | `POST /gm/get-attendance-logs` | `log_attendance` | `defId`, `type`, `day`/`attachments.*`(attend/catchup_purchase만), `price`(catchup_purchase만), `startDate`/`endDate`(issue만), `rotationCount`/`startDate`/`endDate`/`attendedDays`/`catchupPurchaseCount`(reset만 — 리셋 직전 옛 사이클 최종 상태) |
 
 **요청 body**
@@ -575,7 +585,7 @@ gradeUpgrade/enhanceMaterial) 필드가 달라, gm_platform 그리드가 1차원
   "result": 0,
   "message": "OK",
   "data": [
-    { "actorId": "player-1", "action": "attempt", "occurredAt": "2026-09-11T09:12:34.000Z",
+    { "actorType": "PLAYER", "actorId": "player-1", "targetPlayerId": "player-1", "action": "attempt", "occurredAt": "2026-09-11T09:12:34.000Z",
       "changes.cardId": "card-1", "changes.success": true, "changes.destroyed": false, "changes.enhancementLevel": 6 }
   ]
 }

@@ -13,12 +13,25 @@
 ## 공통 스키마
 
 ```
-{ actorId, action, changes, occurredAt }
+{ actorType, actorId, targetPlayerId, action, changes, occurredAt }
 ```
 
-- `actorId`: playerId. 배치/크론처럼 사람이 아닌 주체가 남기면 `"SYSTEM"` sentinel
-  (`shared-kernel/auditLog.ts`의 `SYSTEM_ACTOR`), GM 운영자가 gm_platform으로 지급하면
-  `"GM"` sentinel(`GM_ACTOR`).
+- `actorType`/`actorId`: 그 일을 일으킨 **행위자**. 값은 `shared-kernel/auditLog.ts`의
+  `playerActor()`/`SYSTEM_ACTORS`로만 만든다.
+
+  | actorType | actorId | 언제 |
+  |---|---|---|
+  | `PLAYER` | playerId | 플레이어가 직접 한 일(스테이지 클리어 보상·쿠폰 입력·캐치업 구매로 나간 우편 포함) |
+  | `SYSTEM` | `attendance` | 로그인 때 자동 처리되는 출석(발급/리셋/지급과 그 우편) |
+  | `SYSTEM` | `coupon_reconcile` | 새벽 쿠폰 재처리 배치의 보정 지급(쿠폰 로그와 그 우편) |
+  | `SYSTEM` | `mailbox_cleanup` | 만료 우편 정리 배치 |
+  | `GM` | `X-GM-Operator-Id` 헤더 값, 없으면 `GM_UNKNOWN` | GM 지급 우편 |
+
+- `targetPlayerId`: 그 일이 **일어난 플레이어**(우편이면 수신자). 특정 플레이어와 무관한 로그는
+  `null`. 플레이어별 로그 조회와 인덱스는 행위자가 아니라 이 값을 기준으로 한다 — 시스템이나
+  GM이 그 플레이어에게 한 일도 함께 나와야 하기 때문이다.
+- `sendMail()`은 행위자에 기본값이 없다 — 수신자가 곧 행위자라고 가정하면 배치/GM 발송이
+  플레이어 본인 행위로 남으므로 호출부가 반드시 밝힌다.
 - `changes`: 액션마다 내용이 달라 자유 형식 객체.
 
 ## 쓰기 시점과 실패 격리
@@ -59,10 +72,11 @@
 | `log_synthesis` | `gradeUpgrade` | materialCardIds, success, resultCardId?, resultTemplateId? | 구현됨 |
 | `log_synthesis` | `enhanceMaterial` | targetCardId, materialCardIds, enhancementLevel(결과) | 구현됨 |
 | `log_battle_stage` | `clear` | stageId, clearedStage(결과), rewardGold, rewardEnhancementStone, rewardCardTemplateId, mailSourceId — 승리 시에만 | 구현됨 |
-| `log_mailbox` | `send` | mailId, title, attachments, sourceType, sourceId, reason?(GM 지급 사유) — 멱등 스킵(재발송 아님)은 기록 안 함. 캐치업 구매로 발송된 건은 mailId 없이 기록됨 | 구현됨 |
+| `log_mailbox` | `send` | mailId, title, attachments, sourceType, sourceId, GM 지급만 reason(지급 사유)/approverId?/executionId? — 멱등 스킵(재발송 아님)은 기록 안 함. 캐치업 구매로 발송된 건은 mailId 없이 기록됨 | 구현됨 |
 | `log_mailbox` | `claim` | mailId, attachments(지급된 첨부) | 구현됨 |
 | `log_mailbox` | `delete` | mailId | 구현됨 |
-| `log_mailbox` | `cleanupBatch` | actorId="SYSTEM", cutoff, deletedCount(0건이면 로그도 생략) | 구현됨 |
+| `log_mailbox` | `cleanupBatch` | cutoff, deletedCount — 배치 요약 1건, targetPlayerId는 null(0건이면 로그도 생략) | 구현됨 |
+| `log_mailbox` | `cleanup` | mailIds(삭제된 우편 ID 목록) — 우편이 삭제된 플레이어마다 1건, targetPlayerId는 그 수신자 | 구현됨 |
 | `log_coupon` | `redeem` | code, usageId, attachments(지급된 첨부) — 정상 플로우와 재처리 배치의 크래시 보정 지급 둘 다 이 액션으로 기록 | 구현됨 |
 | `log_attendance` | `attend` | defId, type, day, attachments(지급된 첨부) — 로그인 시 자동 지급, 멱등 스킵은 기록 안 함 | 구현됨 |
 | `log_attendance` | `catchup_purchase` | defId, type, day, price, attachments(지급된 첨부) | 구현됨 |

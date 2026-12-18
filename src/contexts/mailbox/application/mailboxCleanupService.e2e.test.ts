@@ -16,11 +16,12 @@ import { runMailboxCleanupJob } from "./mailboxCleanupService.js";
  */
 
 let db: import("mongodb").Db;
+let logDb: import("mongodb").Db;
 let mailboxRepository: MongoMailboxRepository;
 
 before(async () => {
   db = await connectMongo();
-  await connectMongoLog();
+  logDb = await connectMongoLog();
   mailboxRepository = new MongoMailboxRepository(db);
 });
 
@@ -48,8 +49,8 @@ test("retentionMonths보다 오래 전에 만료된 우편은 수령 여부와 �
     await mailboxRepository.insertMail(notExpired);
 
     const cutoff = new Date(now - 90 * 86400000); // retentionMonths=3에 해당하는 대략적 컷오프
-    const deletedCount = await mailboxRepository.deleteExpiredBefore(cutoff);
-    assert.equal(deletedCount, 1);
+    const deleted = await mailboxRepository.deleteExpiredBefore(cutoff);
+    assert.deepEqual(deleted, { deletedCount: 1, byPlayer: [{ playerId, mailIds: [oldExpired.mailId] }] });
 
     assert.equal(await mailboxRepository.findById(oldExpired.mailId), null);
     assert.notEqual(await mailboxRepository.findById(recentExpired.mailId), null);
@@ -86,6 +87,37 @@ test("runMailboxCleanupJob은 오래된 만료 우편을 실행권 선점 후 �
     assert.equal(await mailboxRepository.findById(oldExpired.mailId), null);
   } finally {
     await cleanup(playerId, period);
+  }
+});
+
+test("정리 로그는 배치 요약 1건과 플레이어별 1건이 SYSTEM/mailbox_cleanup으로 남는다", async () => {
+  const playerIds = [randomUUID(), randomUUID()];
+  const now = new Date();
+  const period = now.toISOString().slice(0, 7);
+  const expired = new Date(now.getFullYear(), now.getMonth() - 4, 15);
+  const startedAt = new Date();
+  const newMail = (playerId: string) => new Mail(randomUUID(), playerId, "정리 대상", { gold: 1 }, "test", randomUUID(), expired, expired, null);
+  // 첫 번째 플레이어는 2통, 두 번째는 1통.
+  const mails = [newMail(playerIds[0]), newMail(playerIds[0]), newMail(playerIds[1])];
+  const logs = logDb.collection(COLLECTIONS.LOG_MAILBOX);
+  try {
+    for (const mail of mails) await mailboxRepository.insertMail(mail);
+    await runMailboxCleanupJob(db, mailboxRepository, 3);
+
+    const summaries = await logs.find({ action: "cleanupBatch", occurredAt: { $gte: startedAt } }).toArray();
+    assert.equal(summaries.length, 1);
+    assert.deepEqual([summaries[0].actorType, summaries[0].actorId, summaries[0].targetPlayerId], ["SYSTEM", "mailbox_cleanup", null]);
+    assert.equal(summaries[0].changes.deletedCount, 3);
+
+    for (const playerId of playerIds) {
+      const perPlayer = await logs.find({ targetPlayerId: playerId }).toArray();
+      assert.equal(perPlayer.length, 1);
+      assert.deepEqual([perPlayer[0].actorType, perPlayer[0].actorId, perPlayer[0].action], ["SYSTEM", "mailbox_cleanup", "cleanup"]);
+      assert.deepEqual(perPlayer[0].changes.mailIds.sort(), mails.filter(m => m.playerId === playerId).map(m => m.mailId).sort());
+    }
+  } finally {
+    for (const playerId of playerIds) await cleanup(playerId, period);
+    await logs.deleteMany({ targetPlayerId: { $in: playerIds } });
   }
 });
 

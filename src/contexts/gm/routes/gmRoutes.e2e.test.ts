@@ -3,6 +3,7 @@ import type { AddressInfo } from "node:net";
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { config } from "../../../config/env.js";
+import { logger } from "../../../infra/logger.js";
 import { connectMongo, mongoClient } from "../../../infra/mongo.js";
 import { connectMongoLog, mongoLogClient } from "../../../infra/mongoLog.js";
 import { connectRedis, redisClient } from "../../../infra/redis.js";
@@ -60,9 +61,7 @@ after(async () => {
   await db.collection(COLLECTIONS.MASTER_ENHANCEMENT_RULES).deleteMany({ minTargetEnhancementLevel: { $gte: 16, $lte: 20 } });
   await db.collection(COLLECTIONS.MASTER_STAGE_CONFIGS).deleteMany({ stageId: TEST_UNREFERENCED_STAGE_ID });
   await db.collection<{ _id: string }>(COLLECTIONS.PLAYERS).deleteMany({ _id: { $in: createdPlayerIds } });
-  // 지급 로그에는 수신자 ID가 없어(actorId="GM") 테스트 플레이어의 우편 ID로 찾아 지운다.
-  const mailIds = await db.collection(COLLECTIONS.MAILBOX).distinct("_id", { playerId: { $in: createdPlayerIds } });
-  await mongoLogClient.db(config.mongoAppDatabaseLog).collection(COLLECTIONS.LOG_MAILBOX).deleteMany({ "changes.mailId": { $in: mailIds } });
+  await mongoLogClient.db(config.mongoAppDatabaseLog).collection(COLLECTIONS.LOG_MAILBOX).deleteMany({ targetPlayerId: { $in: createdPlayerIds } });
   await db.collection(COLLECTIONS.MAILBOX).deleteMany({ playerId: { $in: createdPlayerIds } });
   await new Promise(resolve => httpServer.close(resolve));
   await mongoClient.close();
@@ -149,8 +148,8 @@ function buildDefBody(defId: string, override: Record<string, unknown> = {}) {
   };
 }
 
-async function post(path: string, body: unknown, apiKey = config.gmPlatformApiKey) {
-  const headers: Record<string, string> = { "Content-Type": "application/json" };
+async function post(path: string, body: unknown, apiKey = config.gmPlatformApiKey, extraHeaders: Record<string, string> = {}) {
+  const headers: Record<string, string> = { "Content-Type": "application/json", ...extraHeaders };
   if (apiKey) headers["X-API-Key"] = apiKey;
 
   const res = await fetch(`${baseUrl}${path}`, { method: "POST", headers, body: JSON.stringify(body) });
@@ -166,7 +165,7 @@ const saveEnhancementRules = (body: unknown) => post("/gm/save-enhancement-rules
 const saveStageCardDrops = (body: unknown) => post("/gm/save-stage-card-drops", body);
 const saveStageConfigs = (body: unknown) => post("/gm/save-stage-configs", body);
 const saveSynthesisRules = (body: unknown) => post("/gm/save-synthesis-rules", body);
-const grantMail = (body: unknown) => post("/gm/grant-mail", body);
+const grantMail = (body: unknown, headers?: Record<string, string>) => post("/gm/grant-mail", body, undefined, headers);
 
 test("X-API-Key가 없거나 틀리면 UNAUTHORIZED(10001)", async () => {
   for (const apiKey of ["", "wrong-key", "x".repeat(config.gmPlatformApiKey!.length)]) {
@@ -880,8 +879,7 @@ test("합성 규칙 저장 — 행 형식이 잘못되면 VALIDATION_FAILED(1000
 
 // 재화/카드 지급(grant-mail)은 Mailbox를 경유하므로, 실제 지급 반영 여부는 응답이 아니라
 // player_mailbox 문서(sourceType="gm_grant")와 그 안의 attachments로 확인한다. 감사 로그는
-// sendMail()이 남기는 log_mailbox의 "send" 액션을 actorId="GM"(플레이어 본인이 아님)과
-// changes.reason으로 확인한다 — 플레이어가 직접 지급받은 보상(스테이지 클리어 등)과 구분된다.
+// sendMail()이 남기는 log_mailbox의 "send" 액션을 수신자(targetPlayerId)로 찾아 확인한다.
 async function findGmGrantMail(playerId: string) {
   const db = mongoClient.db(process.env.MONGO_APP_DATABASE);
   return db.collection(COLLECTIONS.MAILBOX).findOne({ playerId, sourceType: "gm_grant" });
@@ -891,18 +889,15 @@ async function findGmGrantAuditLog(playerId: string) {
   return mongoLogClient
     .db(config.mongoAppDatabaseLog)
     .collection(COLLECTIONS.LOG_MAILBOX)
-    .findOne({ actorId: "GM", "changes.attachments": { $exists: true } }, { sort: { occurredAt: -1 } })
-    .then(async log => {
-      // 여러 테스트가 섞여도 되도록, 방금 만든 지급 우편의 mailId와 짝지어 정확한 로그만 반환한다.
-      const mail = await findGmGrantMail(playerId);
-      if (!log || !mail || log.changes.mailId !== mail._id) return null;
-      return log;
-    });
+    .findOne({ targetPlayerId: playerId, action: "send" });
 }
 
-test("GM 지급 — 골드+카드를 보내면 우편으로 들어가고 감사 로그에 actorId=GM과 사유가 남는다", async () => {
+test("GM 지급 — 골드+카드를 보내면 우편으로 들어가고 감사 로그에 운영자/승인자/실행 ID와 사유가 남는다", async () => {
   const playerId = await createTestPlayer();
-  const { status, json } = await grantMail({ playerId, gold: 500, itemType: "card", itemId: "N_01", quantity: 2, reason: "버그 보상" });
+  const { status, json } = await grantMail(
+    { playerId, gold: 500, itemType: "card", itemId: "N_01", quantity: 2, reason: "버그 보상" },
+    { "X-GM-Operator-Id": "op-1", "X-GM-Approver-Id": "ap-2", "X-GM-Execution-Id": "ex-3" },
+  );
 
   assert.equal(status, 200);
   assert.equal(json.result, 0);
@@ -914,8 +909,54 @@ test("GM 지급 — 골드+카드를 보내면 우편으로 들어가고 감사 
 
   const log = await findGmGrantAuditLog(playerId);
   assert.ok(log, "감사 로그가 남아있어야 한다");
-  assert.equal(log!.actorId, "GM");
+  assert.equal(log!.actorType, "GM");
+  assert.equal(log!.actorId, "op-1");
   assert.equal(log!.changes.reason, "버그 보상");
+  assert.equal(log!.changes.approverId, "ap-2");
+  assert.equal(log!.changes.executionId, "ex-3");
+});
+
+test("GM 지급 — 운영자 헤더가 없거나 비어 있으면 GM_UNKNOWN으로 남기고 경고한다", async t => {
+  const warn = t.mock.method(logger, "warn");
+  for (const headers of [undefined, { "X-GM-Operator-Id": " " }]) {
+    warn.mock.resetCalls();
+    const playerId = await createTestPlayer();
+    const { status } = await grantMail({ playerId, gold: 100, reason: "테스트" }, headers);
+    assert.equal(status, 200);
+
+    const log = await findGmGrantAuditLog(playerId);
+    assert.deepEqual([log!.actorType, log!.actorId], ["GM", "GM_UNKNOWN"]);
+    assert.equal("approverId" in log!.changes, false);
+    assert.equal("executionId" in log!.changes, false);
+    assert.equal(warn.mock.calls.filter(c => String(c.arguments[0]).includes("X-GM-Operator-Id")).length, 1);
+  }
+});
+
+test("GM 지급 — 본문으로 보낸 행위자 정보는 무시한다", async () => {
+  const forged = {
+    actorType: "PLAYER", actorId: "forged", targetPlayerId: "forged", operatorId: "forged", operator_id: "forged",
+    approverId: "forged", executionId: "forged", "X-GM-Operator-Id": "forged", "X-GM-Approver-Id": "forged", actor: { actorType: "SYSTEM", actorId: "forged" },
+  };
+  for (const [headers, expected] of [[undefined, "GM_UNKNOWN"], [{ "X-GM-Operator-Id": "op-1" }, "op-1"]] as const) {
+    const playerId = await createTestPlayer();
+    const { status } = await grantMail({ playerId, gold: 100, reason: "테스트", ...forged }, headers);
+    assert.equal(status, 200);
+
+    const log = await findGmGrantAuditLog(playerId);
+    assert.deepEqual([log!.actorType, log!.actorId, log!.targetPlayerId], ["GM", expected, playerId]);
+    assert.ok(!JSON.stringify(log).includes("forged"), JSON.stringify(log));
+  }
+});
+
+test("우편 로그 조회 — 행위자가 GM이어도 받은 플레이어로 조회된다", async () => {
+  const playerId = await createTestPlayer();
+  await grantMail({ playerId, gold: 100, reason: "테스트" }, { "X-GM-Operator-Id": "op-1" });
+
+  const { status, json } = await post("/gm/get-mailbox-logs", { playerId });
+  assert.equal(status, 200);
+  assert.equal(json.data.length, 1);
+  const { actorType, actorId, targetPlayerId, action } = json.data[0];
+  assert.deepEqual({ actorType, actorId, targetPlayerId, action }, { actorType: "GM", actorId: "op-1", targetPlayerId: playerId, action: "send" });
 });
 
 test("GM 지급 — 존재하지 않는 playerId면 NOT_FOUND(10002)", async () => {

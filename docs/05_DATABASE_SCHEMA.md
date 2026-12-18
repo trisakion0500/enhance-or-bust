@@ -214,17 +214,14 @@
 
 ## enhance_or_bust_log (로그 DB)
 
-### `log_auth` / `log_enhancement` / `log_synthesis` / `log_battle_stage` / `log_mailbox` / `log_coupon` / `log_attendance`
+### `log_auth` / `log_enhancement` / `log_synthesis` / `log_battle_stage` / `log_mailbox` / `log_coupon` / `log_attendance` / `log_random_box`
 
-공통 스키마: `{ actorId, action, changes, occurredAt }` — `changes`는 액션별 자유 형식
-객체(필드 목록은 `08_AUDIT_LOG_POLICY.md`의 액션 표 참고).
+공통 스키마: `{ actorType, actorId, targetPlayerId, action, changes, occurredAt }` —
+`actorType`/`actorId`는 행위자, `targetPlayerId`는 그 일이 일어난 플레이어(무관하면 null),
+`changes`는 액션별 자유 형식 객체(필드 목록은 `08_AUDIT_LOG_POLICY.md`의 액션 표 참고).
 
-**인덱스**: 전부 `(actorId, occurredAt: -1)` — playerId별 최신순 조회(gm_platform 로그
+**인덱스**: 전부 `(targetPlayerId, occurredAt: -1)` — playerId별 최신순 조회(gm_platform 로그
 조회 API의 주 쿼리 패턴).
-
-### `log_random_box`
-
-위와 동일한 공통 스키마. 조회 API가 아직 없어 인덱스는 두지 않았다.
 
 ### `stats_daily_active_players`
 
@@ -236,9 +233,10 @@
 
 | 필드 | 설명 |
 |---|---|
-| `actorId` | playerId |
-| `stageId`, `squadCardIds`, `squadTemplateIds` | 시도 정보 |
-| `won`, `clearedStage` | 결과 |
+| `actorType`, `actorId`, `targetPlayerId` | 감사 로그와 같은 형식(항상 PLAYER / playerId / playerId) |
+| `action` | `attempt` |
+| `changes.stageId`, `changes.squadCardIds`, `changes.squadTemplateIds` | 시도 정보 |
+| `changes.won`, `changes.clearedStage` | 결과 |
 | `occurredAt` | — |
 
-**인덱스**: `(actorId, occurredAt: -1)`.
+**인덱스**: `(targetPlayerId, occurredAt: -1)`.

@@ -2,23 +2,42 @@ import { mongoLogClient } from "../infra/mongoLog.js";
 import { config } from "../config/env.js";
 import { logger } from "../infra/logger.js";
 
-/** 배치/크론처럼 사람이 아닌 시스템이 직접 남기는 감사 로그의 actorId sentinel.
+/** 감사 로그의 행위자 — 그 일을 일으킨 주체. 그 일이 일어난 플레이어(`targetPlayerId`)와는 별개다.
  * @author trisakion
  */
-export const SYSTEM_ACTOR = "SYSTEM";
-
-/** GM 운영자가 gm_platform을 통해 직접 수행하는 액션(재화/카드 지급 등)의 actorId sentinel —
- * 플레이어 본인 행위가 아니라 운영자 개입이라는 걸 감사 로그에서 구분하기 위함. gm_platform
- * 인증이 공용 API Key라 운영자 개인 식별은 못 하지만, 최소한 "player 본인이 한 일이 아니다"는
- * 구분은 필요해 둔다.
- * @author trisakion
- */
-export const GM_ACTOR = "GM";
-
-/** 감사 로그 한 건 — 언제(occurredAt)/누가(actorId)/무엇을(action)/어떤 내용이 바뀌었는지(changes). */
-interface AuditLogEntry {
-  /** 행위자 playerId, 또는 배치/크론이면 {@link SYSTEM_ACTOR} */
+export interface Actor {
+  actorType: "PLAYER" | "SYSTEM" | "GM";
+  /** PLAYER면 playerId, SYSTEM이면 {@link SYSTEM_ACTORS}의 작업 이름, GM이면 운영자 ID */
   actorId: string;
+}
+
+/** 플레이어 요청 없이 서버가 스스로 하는 작업의 행위자. 새 배치/자동 처리가 생기면 여기에 추가한다.
+ * @author trisakion
+ */
+export const SYSTEM_ACTORS = {
+  COUPON_RECONCILE: { actorType: "SYSTEM", actorId: "coupon_reconcile" },
+  MAILBOX_CLEANUP: { actorType: "SYSTEM", actorId: "mailbox_cleanup" },
+  ATTENDANCE: { actorType: "SYSTEM", actorId: "attendance" },
+} as const satisfies Record<string, Actor>;
+
+/** GM 요청에 운영자 ID 헤더가 없을 때 쓰는 actorId.
+ * @author trisakion
+ */
+export const GM_UNKNOWN_ACTOR_ID = "GM_UNKNOWN";
+
+/**
+ * @param playerId 직접 행동한 플레이어
+ * @returns 플레이어 본인 행위자
+ * @author trisakion
+ */
+export function playerActor(playerId: string): Actor {
+  return { actorType: "PLAYER", actorId: playerId };
+}
+
+/** 감사 로그 한 건 — 언제(occurredAt)/누가(actor)/누구에게(targetPlayerId)/무엇을(action)/어떤 내용이 바뀌었는지(changes). */
+interface AuditLogEntry extends Actor {
+  /** 그 일이 일어난 플레이어(우편이면 수신자). 특정 플레이어와 무관하면 null — 로그 조회 기준이다 */
+  targetPlayerId: string | null;
   /** 컬렉션 안에서의 세부 동작 이름(예: "attempt", "login") */
   action: string;
   /** 추가/수정/삭제된 내용 — 액션마다 형식이 달라 자유 형식으로 둔다 */
@@ -36,6 +55,7 @@ interface AuditLogEntry {
  * @param entry 남길 감사 로그 내용
  * @author trisakion
  * @modified trisakion 생성 이후 수정 이력 있음(상세 날짜/내용은 소급 정리 대상 밖 — git log 참고)
+ * @modified 2026-12-18 trisakion 행위자(actorType/actorId)와 대상 플레이어(targetPlayerId) 분리
  */
 export async function writeAuditLog(collection: string, entry: AuditLogEntry): Promise<void> {
   try {

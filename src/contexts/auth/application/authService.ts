@@ -15,7 +15,7 @@ import {
   deletePendingRegistration,
   resolvePendingRegistration,
 } from "../infrastructure/pendingRegistrationStore.js";
-import { writeAuditLog } from "../../../shared-kernel/auditLog.js";
+import { playerActor, writeAuditLog } from "../../../shared-kernel/auditLog.js";
 import { COLLECTIONS } from "../../../shared-kernel/collectionNames.js";
 
 /** 신규 플레이어에게 지급하는 초기 골드. */
@@ -71,7 +71,7 @@ async function loginOrRegister(
 
   const existing = await playerRepository.findByPlatform(platformType, platformUserId);
   if (existing) {
-    await writeAuditLog(COLLECTIONS.LOG_AUTH, { actorId: existing.playerId, action: "login", changes: { platformType } });
+    await writeAuditLog(COLLECTIONS.LOG_AUTH, { ...playerActor(existing.playerId), targetPlayerId: existing.playerId, action: "login", changes: { platformType } });
     return { status: "login", sessionToken: await createSession(existing.playerId) };
   }
 
@@ -132,11 +132,12 @@ export async function completeRegistration(token: string, nickname: string, play
     COLLECTIONS.LOG_AUTH,
     won
       ? {
-          actorId: persisted!.playerId,
+          ...playerActor(persisted!.playerId),
+          targetPlayerId: persisted!.playerId,
           action: "register",
           changes: { platformType, starterCardTemplateId: starterCard.templateId, initialGold: INITIAL_GOLD, name: trimmedName },
         }
-      : { actorId: persisted!.playerId, action: "login", changes: { platformType } },
+      : { ...playerActor(persisted!.playerId), targetPlayerId: persisted!.playerId, action: "login", changes: { platformType } },
   );
   return createSession(persisted!.playerId);
 }

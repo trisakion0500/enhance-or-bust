@@ -5,7 +5,7 @@ import { ERROR_MAP } from "../../../shared-kernel/errorMap.js";
 import { COLLECTIONS } from "../../../shared-kernel/collectionNames.js";
 import { config } from "../../../config/env.js";
 import { mongoLogClient } from "../../../infra/mongoLog.js";
-import { GM_ACTOR } from "../../../shared-kernel/auditLog.js";
+import type { Actor } from "../../../shared-kernel/auditLog.js";
 import { sendMail } from "../../mailbox/application/mailboxService.js";
 import type { MailAttachments } from "../../mailbox/domain/mail.js";
 import type { MailboxRepository } from "../../mailbox/domain/mailboxRepository.js";
@@ -171,23 +171,35 @@ export interface GmGrantMailInput {
   reason: string;
 }
 
+/** GM 요청의 헤더에서 읽은 운영 정보 — 감사 로그 기록용이며 요청 본문 값으로는 채우지 않는다. */
+export interface GmRequestContext {
+  /** 지급을 실행한 운영자 */
+  actor: Actor;
+  /** 승인자 ID(승인 절차를 거친 실행이면) */
+  approverId?: string;
+  /** GM 운영툴 쪽 실행 이력 ID */
+  executionId?: string;
+}
+
 /**
  * GM 운영자가 플레이어에게 재화/카드를 우편으로 지급한다(`POST /gm/grant-mail`) — 기존 보상
  * 지급(스테이지 클리어/쿠폰)과 동일하게 Mailbox를 경유해, 그쪽 멱등 처리와 인벤토리 슬롯 상한
  * 검증을 그대로 재사용한다. 지급은 보상이라 즉시반영이 필요 없어 이 경로로 충분하지만, 회수
  * (차감)는 플레이어가 수령을 미루면 의미가 없어 이 함수의 대상이 아니다(별도 즉시반영 경로 필요).
- * 감사 로그의 actorId는 플레이어 본인이 아니라 {@link GM_ACTOR}로 남겨 운영자 개입임을
- * 구분한다. sourceId는 호출마다 새 `randomUUID()`를 써서 멱등 처리를 하지 않는다 — gm_platform
+ * 감사 로그의 행위자는 플레이어 본인이 아니라 GM 운영자로 남긴다. sourceId는 호출마다 새 `randomUUID()`를 써서 멱등 처리를 하지 않는다 — gm_platform
  * 화면의 수동 클릭 1회성 액션이라 재시도 멱등키가 따로 없고, 중복 클릭 방지는 운영자 책임으로 둔다.
  * @param input 지급 요청(재화/아이템 한 슬롯/사유)
+ * @param gm 요청 헤더에서 읽은 운영자/승인자/실행 ID
  * @param playerRepository Player 영속성 포트(대상 플레이어 존재 확인)
  * @param mailboxRepository Mailbox 영속성 포트
  * @throws {BusinessException} playerId가 없으면 GM.NOT_FOUND, itemId가 마스터 데이터에 없으면
  *   GM.VALIDATION_FAILED
  * @author trisakion
+ * @modified 2026-12-18 trisakion 감사 로그에 운영자/승인자/실행 ID 기록(gm 파라미터 추가)
  */
 export async function grantMailToPlayer(
   input: GmGrantMailInput,
+  gm: GmRequestContext,
   playerRepository: PlayerRepository,
   mailboxRepository: MailboxRepository,
 ): Promise<void> {
@@ -204,7 +216,11 @@ export async function grantMailToPlayer(
     ...(input.itemType === "card" ? { cardTemplateIds: Array.from({ length: input.quantity! }, () => input.itemId!) } : {}),
   };
 
-  await sendMail(input.playerId, "관리자 지급", attachments, "gm_grant", randomUUID(), mailboxRepository, undefined, GM_ACTOR, input.reason);
+  await sendMail(input.playerId, "관리자 지급", attachments, "gm_grant", randomUUID(), gm.actor, mailboxRepository, undefined, {
+    reason: input.reason,
+    ...(gm.approverId ? { approverId: gm.approverId } : {}),
+    ...(gm.executionId ? { executionId: gm.executionId } : {}),
+  });
 }
 
 /**
@@ -1004,8 +1020,8 @@ const GM_LOG_LIST_LIMIT = 200;
  * 열어둔다 — {@link flattenChanges}가 채운 점(`.`) 표기 키가 실제 필드명이다.
  * @author trisakion
  */
-export type GmLogEntry = {
-  actorId: string;
+export type GmLogEntry = Actor & {
+  targetPlayerId: string | null;
   action: string;
   occurredAt: Date;
 } & Record<string, unknown>;
@@ -1036,6 +1052,7 @@ function flattenChanges(obj: Record<string, unknown>, prefix: string): Record<st
  * gm_platform이 playerId(+선택적 기간)로 조회하는 감사 로그(`log_auth` 등) — 컬렉션별 export
  * 함수 5개가 이 헬퍼를 재사용한다. playerId 오타로 "로그가 없다"와 "플레이어가 없다"가
  * 헷갈리지 않도록 조회 전에 플레이어 존재를 먼저 확인한다(`getPlayerCardsForGm`과 동일 원칙).
+ * 행위자가 아니라 대상 플레이어(`targetPlayerId`) 기준이라 시스템/GM이 이 플레이어에게 한 일도 나온다.
  * @param collection 조회할 로그 컬렉션 이름
  * @param playerId 조회할 플레이어 ID
  * @param playerRepository Player 영속성 포트
@@ -1069,14 +1086,16 @@ async function getAuditLogsForGm(
 
   const docs = await mongoLogClient
     .db(config.mongoAppDatabaseLog)
-    .collection<{ actorId: string; action: string; changes: Record<string, unknown>; occurredAt: Date }>(collection)
-    .find({ actorId: playerId, ...(Object.keys(occurredAt).length ? { occurredAt } : {}) })
+    .collection<Actor & { targetPlayerId: string | null; action: string; changes: Record<string, unknown>; occurredAt: Date }>(collection)
+    .find({ targetPlayerId: playerId, ...(Object.keys(occurredAt).length ? { occurredAt } : {}) })
     .sort({ occurredAt: -1 })
     .limit(GM_LOG_LIST_LIMIT)
     .toArray();
 
-  return docs.map(({ actorId, action, changes, occurredAt }) => ({
+  return docs.map(({ actorType, actorId, targetPlayerId, action, changes, occurredAt }) => ({
+    actorType,
     actorId,
+    targetPlayerId,
     action,
     occurredAt,
     ...flattenChanges(changes, "changes"),

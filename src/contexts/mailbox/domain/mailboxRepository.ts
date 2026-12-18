@@ -64,7 +64,8 @@ export interface MailboxRepository {
    * — CLAUDE.md "우편 자동삭제 금지"는 TTL 인덱스로 즉시/암묵적 삭제하지 않는다는 뜻이지, 이렇게
    * 명시적 배치가 오래된 만료건을 정리하는 것까지 막지는 않는다).
    * @param cutoff 이 시각 이전에 만료된 우편만 삭제 대상
-   * @returns 삭제된 우편 수
+   * @returns 실제로 삭제된 우편 수 합계와, 삭제된 우편 ID를 플레이어별로 묶은 목록(배치가 플레이어별
+   *   감사 로그를 남기는 데 쓴다)
    */
-  deleteExpiredBefore(cutoff: Date): Promise<number>;
+  deleteExpiredBefore(cutoff: Date): Promise<{ deletedCount: number; byPlayer: { playerId: string; mailIds: string[] }[] }>;
 }

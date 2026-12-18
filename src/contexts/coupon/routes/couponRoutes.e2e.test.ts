@@ -46,16 +46,16 @@ let accessToken: string;
 let projectId: number;
 
 before(async () => {
-  if (skip) return;
   db = await connectMongo();
+  mailboxRepository = new MongoMailboxRepository(db);
   await connectMongoLog();
   await connectRedis();
+  if (skip) return;
   const login = await callConsole<{ access_token: string }>("POST", "/auth/login", { login_id: loginId, password });
   accessToken = login.access_token;
   await useTestProject();
 
   playerRepository = new MongoPlayerRepository(db);
-  mailboxRepository = new MongoMailboxRepository(db);
   // 쿠폰 클라이언트가 이 시점에 config를 읽어 만들어지므로 useTestProject() 뒤에 와야 한다.
   httpServer = createServer(playerRepository, mailboxRepository, db).listen(0);
   await new Promise<void>(resolve => httpServer.once("listening", resolve));
@@ -63,8 +63,7 @@ before(async () => {
 });
 
 after(async () => {
-  if (skip) return;
-  await new Promise(resolve => httpServer.close(resolve));
+  if (!skip) await new Promise(resolve => httpServer.close(resolve));
   await mongoClient.close();
   await mongoLogClient.close();
   await redisClient.quit();
@@ -135,6 +134,16 @@ async function withLimitTwoCoupon(run: (ctx: { campaignId: number; code: string;
   }
 }
 
+/** 이 플레이어의 쿠폰 지급 로그(log_coupon/log_mailbox 발송) 행위자를 모은다. */
+async function couponLogActors(playerId: string) {
+  const logDb = mongoLogClient.db(config.mongoAppDatabaseLog);
+  const logs = [
+    ...await logDb.collection(COLLECTIONS.LOG_COUPON).find({ targetPlayerId: playerId }).toArray(),
+    ...await logDb.collection(COLLECTIONS.LOG_MAILBOX).find({ targetPlayerId: playerId, action: "send" }).toArray(),
+  ];
+  return logs.map(log => `${log.action} ${log.actorType}:${log.actorId}`).sort();
+}
+
 /** 두 사용 건이 coupon_platform과 `player_coupon` 양쪽에서 모두 확인됐고, 우편도 2통인지 검증한다. */
 async function assertBothConfirmed(campaignId: number, playerId: string) {
   const { items } = await callConsole<{ items: { coupon_code_usage_id: number; confirmed_at: string | null }[] }>(
@@ -154,6 +163,21 @@ test("usageId를 숫자로 바꿀 수 없으면 요청을 보내지 않고 실�
     await assert.rejects(createCouponS2sClient().confirm("ANY", "any", usageId), /coupon_code_usage_id 변환 실패/);
 });
 
+test("재처리 배치가 보정 지급한 건은 SYSTEM/coupon_reconcile로, 대상은 쿠폰을 쓴 플레이어로 남는다", async () => {
+  const playerId = randomUUID();
+  // 숫자가 아닌 사용 기록 ID라 confirm은 요청 전에 실패한다 — 외부 서버 없이 보정 지급까지만 실행된다.
+  const usageId = `e2e-${playerId}`;
+  try {
+    await recordReserved(db, usageId, playerId, "E2E_RECONCILE", { gold: 10 });
+    const { recovered } = await reconcileUnconfirmedCoupons(createCouponS2sClient(), mailboxRepository, db);
+    assert.equal(recovered, 1);
+    assert.deepEqual(await couponLogActors(playerId), ["redeem SYSTEM:coupon_reconcile", "send SYSTEM:coupon_reconcile"]);
+  } finally {
+    await db.collection(COLLECTIONS.MAILBOX).deleteMany({ playerId });
+    await db.collection(COLLECTIONS.COUPON_REDEMPTIONS).deleteMany({ playerId });
+  }
+});
+
 test("같은 유저가 한도 2인 FIXED 코드를 두 번 쓰면 두 건 모두 coupon_platform에서 확인된다", { skip }, async () => {
   await withLimitTwoCoupon(async ({ campaignId, code, playerId }) => {
     const cookie = `sessionToken=${await createSession(playerId)}`;
@@ -165,6 +189,8 @@ test("같은 유저가 한도 2인 FIXED 코드를 두 번 쓰면 두 건 모두
       });
       assert.deepEqual(await res.json(), { result: 0, attachments: { gold: 10 } });
     }
+    const actor = `PLAYER:${playerId}`;
+    assert.deepEqual(await couponLogActors(playerId), [`redeem ${actor}`, `redeem ${actor}`, `send ${actor}`, `send ${actor}`]);
     await assertBothConfirmed(campaignId, playerId);
   });
 });

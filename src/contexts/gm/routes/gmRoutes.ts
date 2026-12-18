@@ -1,5 +1,8 @@
 import { Router } from "express";
+import type { Request } from "express";
 import type { Db } from "mongodb";
+import { logger } from "../../../infra/logger.js";
+import { GM_UNKNOWN_ACTOR_ID } from "../../../shared-kernel/auditLog.js";
 import { asyncHandler } from "../../../shared-kernel/errorHandler.js";
 import { BusinessException } from "../../../shared-kernel/businessException.js";
 import { ERROR_MAP } from "../../../shared-kernel/errorMap.js";
@@ -9,7 +12,7 @@ import type { PlayerRepository } from "../../player/domain/playerRepository.js";
 import type { MailboxRepository } from "../../mailbox/domain/mailboxRepository.js";
 import type { Grade } from "../../../shared-kernel/masterData/grade.js";
 import type { Element } from "../../../shared-kernel/masterData/element.js";
-import type { AttendanceBookDefSaveInput, AttendanceDayRewardInput, CardTemplateSaveRow, EnhancementRuleSaveRow, GmGrantMailInput, GradeConfigSaveRow, RandomBoxCustomPoolSaveRow, RandomBoxDefSaveRow, RandomBoxGradeRateSaveRow, StageCardDropSaveRow, StageConfigSaveRow, SynthesisRuleSaveRow } from "../application/gmService.js";
+import type { AttendanceBookDefSaveInput, AttendanceDayRewardInput, CardTemplateSaveRow, EnhancementRuleSaveRow, GmGrantMailInput, GmRequestContext, GradeConfigSaveRow, RandomBoxCustomPoolSaveRow, RandomBoxDefSaveRow, RandomBoxGradeRateSaveRow, StageCardDropSaveRow, StageConfigSaveRow, SynthesisRuleSaveRow } from "../application/gmService.js";
 import {
   GRANT_MAIL_ITEM_TYPES,
   getAttendanceCatchupPricesForGm,
@@ -561,6 +564,25 @@ function parseGrantMailBody(body: unknown): GmGrantMailInput {
 }
 
 /**
+ * GM 요청의 운영자/승인자/실행 ID를 헤더에서 읽는다. 요청 본문은 운영자가 화면에서 직접 채우는
+ * 값이라 신원으로 믿지 않고, 본문에 비슷한 필드가 있어도 무시한다. 운영자 헤더가 없어도 지급은
+ * 막지 않되 {@link GM_UNKNOWN_ACTOR_ID}로 남기고 경고한다.
+ * @param req GM 요청(X-API-Key 인증을 통과한 뒤)
+ * @param requestId 경고 로그용 요청 ID
+ * @returns 감사 로그에 남길 운영 정보
+ * @author trisakion
+ */
+function readGmContext(req: Request, requestId: string): GmRequestContext {
+  const operatorId = req.get("X-GM-Operator-Id")?.trim();
+  if (!operatorId) logger.warn(`[${requestId}] ${req.path} X-GM-Operator-Id 헤더 없음 — ${GM_UNKNOWN_ACTOR_ID}으로 기록`);
+  return {
+    actor: { actorType: "GM", actorId: operatorId || GM_UNKNOWN_ACTOR_ID },
+    approverId: req.get("X-GM-Approver-Id")?.trim(),
+    executionId: req.get("X-GM-Execution-Id")?.trim(),
+  };
+}
+
+/**
  * gm_platform 연동 전용 라우터 — 세션 쿠키가 아니라 X-API-Key(`gmApiKeyAuth`)로 인증한다.
  * gm_platform의 apiExecution은 등록된 API를 항상 `POST {api_base_url}{endpoint}`로 호출하므로
  * (gm_platform의 test_game_server와 동일 관례), 조회 엔드포인트도 GET이 아니라 POST로 둔다.
@@ -619,7 +641,7 @@ export function createGmRoutes(playerRepository: PlayerRepository, db: Db, mailb
 
   router.post("/gm/grant-mail", gmApiKeyAuth, asyncHandler(async (req, res) => {
     const input = parseGrantMailBody(req.body);
-    await grantMailToPlayer(input, playerRepository, mailboxRepository);
+    await grantMailToPlayer(input, readGmContext(req, res.locals.requestId), playerRepository, mailboxRepository);
     res.json({ result: 0, message: "OK", data: [] });
   }));
 

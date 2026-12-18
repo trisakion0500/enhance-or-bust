@@ -42,15 +42,16 @@ export async function connectMongoLog() {
  * @modified trisakion 생성 이후 수정 이력 있음(상세 날짜/내용은 소급 정리 대상 밖 — git log 참고)
  */
 export async function ensureLogIndexes(logDb: Db): Promise<void> {
-  await logDb.collection(COLLECTIONS.LOG_AUTH).createIndex({ actorId: 1, occurredAt: -1 });
-  await logDb.collection(COLLECTIONS.LOG_ENHANCEMENT).createIndex({ actorId: 1, occurredAt: -1 });
-  await logDb.collection(COLLECTIONS.LOG_SYNTHESIS).createIndex({ actorId: 1, occurredAt: -1 });
-  await logDb.collection(COLLECTIONS.LOG_BATTLE_STAGE).createIndex({ actorId: 1, occurredAt: -1 });
+  await logDb.collection(COLLECTIONS.LOG_AUTH).createIndex({ targetPlayerId: 1, occurredAt: -1 });
+  await logDb.collection(COLLECTIONS.LOG_ENHANCEMENT).createIndex({ targetPlayerId: 1, occurredAt: -1 });
+  await logDb.collection(COLLECTIONS.LOG_SYNTHESIS).createIndex({ targetPlayerId: 1, occurredAt: -1 });
+  await logDb.collection(COLLECTIONS.LOG_BATTLE_STAGE).createIndex({ targetPlayerId: 1, occurredAt: -1 });
   // 스테이지 승률/카드 조합 통계용(감사 로그 아님) — 승패 무관 매 시도 기록.
-  await logDb.collection(COLLECTIONS.ATTEMPTS_BATTLE_STAGE).createIndex({ actorId: 1, occurredAt: -1 });
-  await logDb.collection(COLLECTIONS.LOG_MAILBOX).createIndex({ actorId: 1, occurredAt: -1 });
-  await logDb.collection(COLLECTIONS.LOG_COUPON).createIndex({ actorId: 1, occurredAt: -1 });
-  await logDb.collection(COLLECTIONS.LOG_ATTENDANCE).createIndex({ actorId: 1, occurredAt: -1 });
+  await logDb.collection(COLLECTIONS.ATTEMPTS_BATTLE_STAGE).createIndex({ targetPlayerId: 1, occurredAt: -1 });
+  await logDb.collection(COLLECTIONS.LOG_MAILBOX).createIndex({ targetPlayerId: 1, occurredAt: -1 });
+  await logDb.collection(COLLECTIONS.LOG_COUPON).createIndex({ targetPlayerId: 1, occurredAt: -1 });
+  await logDb.collection(COLLECTIONS.LOG_ATTENDANCE).createIndex({ targetPlayerId: 1, occurredAt: -1 });
+  await logDb.collection(COLLECTIONS.LOG_RANDOM_BOX).createIndex({ targetPlayerId: 1, occurredAt: -1 });
   // DAU 집계용 — 플레이어당 하루 1건만 남도록 강제(dailyActive.ts의 멱등 삽입이 기대는 제약).
   await logDb.collection(COLLECTIONS.STATS_DAILY_ACTIVE_PLAYERS).createIndex({ playerId: 1, date: 1 }, { unique: true });
 }

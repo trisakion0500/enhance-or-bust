@@ -4,7 +4,7 @@ import type { Player } from "../../player/domain/player.js";
 import type { PlayerRepository } from "../../player/domain/playerRepository.js";
 import { masterDataCache } from "../../../shared-kernel/masterData/masterDataCache.js";
 import { withOptimisticRetry } from "../../../shared-kernel/optimisticPlayerWrite.js";
-import { writeAuditLog } from "../../../shared-kernel/auditLog.js";
+import { playerActor, writeAuditLog } from "../../../shared-kernel/auditLog.js";
 import { COLLECTIONS } from "../../../shared-kernel/collectionNames.js";
 
 /** 강화 한 번 시도 결과.
@@ -40,7 +40,8 @@ export async function enhanceCard(playerId: string, cardId: string, playerReposi
   return withOptimisticRetry(playerId, playerRepository, player => applyEnhanceAttempt(player, cardId), {
     onSaved: result =>
       writeAuditLog(COLLECTIONS.LOG_ENHANCEMENT, {
-        actorId: playerId,
+        ...playerActor(playerId),
+        targetPlayerId: playerId,
         action: "attempt",
         changes: { cardId, success: result.success, destroyed: result.destroyed, enhancementLevel: result.enhancementLevel },
       }),

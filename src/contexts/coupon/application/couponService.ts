@@ -4,7 +4,7 @@ import { logger } from "../../../infra/logger.js";
 import { BusinessException } from "../../../shared-kernel/businessException.js";
 import { ERROR_MAP } from "../../../shared-kernel/errorMap.js";
 import type { ErrorEntry } from "../../../shared-kernel/errorEntry.js";
-import { writeAuditLog } from "../../../shared-kernel/auditLog.js";
+import { playerActor, SYSTEM_ACTORS, writeAuditLog } from "../../../shared-kernel/auditLog.js";
 import { COLLECTIONS } from "../../../shared-kernel/collectionNames.js";
 import { CouponApiError } from "../infrastructure/couponS2sClient.js";
 import type { CouponS2sClient } from "../infrastructure/couponS2sClient.js";
@@ -122,12 +122,12 @@ export async function redeemCoupon(
 
   await recordReserved(db, usageId, playerId, code, attachments);
 
-  const inserted = await sendMail(playerId, "쿠폰 보상", attachments, "coupon", usageId, mailboxRepository);
+  const inserted = await sendMail(playerId, "쿠폰 보상", attachments, "coupon", usageId, playerActor(playerId), mailboxRepository);
   await markMailGranted(db, usageId);
   // 재시도(예: 클라이언트 더블클릭)로 인한 멱등 스킵까지 로그로 남기면 중복 기록이 되므로,
   // 실제로 새로 지급됐을 때만 남긴다(mailboxService.ts의 sendMail과 동일 기준).
   if (inserted)
-    await writeAuditLog(COLLECTIONS.LOG_COUPON, { actorId: playerId, action: "redeem", changes: { code, usageId, attachments } });
+    await writeAuditLog(COLLECTIONS.LOG_COUPON, { ...playerActor(playerId), targetPlayerId: playerId, action: "redeem", changes: { code, usageId, attachments } });
 
   if (await confirmWithRetry(couponClient, code, playerId, usageId)) await markConfirmed(db, usageId);
 
@@ -170,12 +170,17 @@ export async function reconcileUnconfirmedCoupons(
   for (const record of pending) {
     try {
       if (!record.mailGrantedAt) {
-        const inserted = await sendMail(record.playerId, "쿠폰 보상", record.attachments, "coupon", record._id, mailboxRepository);
+        const inserted = await sendMail(record.playerId, "쿠폰 보상", record.attachments, "coupon", record._id, SYSTEM_ACTORS.COUPON_RECONCILE, mailboxRepository);
         await markMailGranted(db, record._id);
         if (inserted) {
           recovered++;
           logger.warn(`[coupon_reconcile] 미지급 상태로 남아있던 쿠폰 보상 보정 지급: code=${record.code}, playerId=${record.playerId}`);
-          await writeAuditLog(COLLECTIONS.LOG_COUPON, { actorId: record.playerId, action: "redeem", changes: { code: record.code, usageId: record._id, attachments: record.attachments } });
+          await writeAuditLog(COLLECTIONS.LOG_COUPON, {
+            ...SYSTEM_ACTORS.COUPON_RECONCILE,
+            targetPlayerId: record.playerId,
+            action: "redeem",
+            changes: { code: record.code, usageId: record._id, attachments: record.attachments },
+          });
         }
       }
 

@@ -81,9 +81,12 @@ TECH_STACK.md의 "캐시/조회 최적화"라는 표현을 아래로 구체화�
   분리해서 둔다(마스터데이터 로딩 전략의 "컨텐츠별 별도 컬렉션" 원칙과 동일) —
   `log_auth`/`log_enhancement`/`log_synthesis`/`log_battle_stage`/`log_mailbox`/
   `log_coupon`/`log_attendance`/`log_random_box`
-- 공통 스키마: `{actorId, action, changes, occurredAt}`. `actorId`는 playerId, 배치/크론처럼
-  사람이 아닌 주체가 남기면 `"SYSTEM"` sentinel(`shared-kernel/auditLog.ts`의 `SYSTEM_ACTOR`),
-  GM 운영자 지급이면 `"GM"` sentinel(`GM_ACTOR`).
+- 공통 스키마: `{actorType, actorId, targetPlayerId, action, changes, occurredAt}`.
+  `actorType`/`actorId`는 행위자 — `PLAYER`(playerId), `SYSTEM`(작업 이름, `shared-kernel/auditLog.ts`의
+  `SYSTEM_ACTORS`: `attendance`/`coupon_reconcile`/`mailbox_cleanup`), `GM`(`X-GM-Operator-Id` 헤더 값,
+  없으면 `GM_UNKNOWN`+경고 로그). `targetPlayerId`는 그 일이 일어난 플레이어(우편이면 수신자, 무관하면
+  null)이며 플레이어별 조회와 인덱스의 기준이다. 플레이어 요청 없이 서버가 스스로 하는 작업을 새로
+  만들면 `SYSTEM_ACTORS`에 먼저 추가한다.
   `changes`는 액션마다 내용이 달라 자유 형식 객체로 둔다
 - 쓰기 시점: 메인 쓰기(player/player_mailbox)가 성공한 뒤에만 호출. 이 로그 기록 자체가 실패해도
   메인 흐름을 실패시키지 않고 try/catch로 삼키며 실패만 log4js에 남긴다(개발 컨벤션 7장 —
@@ -117,7 +120,8 @@ TECH_STACK.md의 "캐시/조회 최적화"라는 표현을 아래로 구체화�
   | `log_mailbox` | `send` | mailId, title, attachments, sourceType, sourceId — 멱등 스킵(재발송 아님)은 기록 안 함 | 구현됨 |
   | `log_mailbox` | `claim` | mailId, attachments(지급된 첨부) | 구현됨 |
   | `log_mailbox` | `delete` | mailId | 구현됨 |
-  | `log_mailbox` | `cleanupBatch` | actorId="SYSTEM", cutoff, deletedCount(0건이면 상태 변경 없어 로그도 생략) | 구현됨 |
+  | `log_mailbox` | `cleanupBatch` | cutoff, deletedCount — 배치 요약 1건, targetPlayerId는 null(0건이면 상태 변경 없어 로그도 생략) | 구현됨 |
+  | `log_mailbox` | `cleanup` | mailIds — 우편이 삭제된 플레이어마다 1건, targetPlayerId는 그 수신자 | 구현됨 |
   | `log_coupon` | `redeem` | code, usageId, attachments(지급된 첨부) | 구현됨 |
   | `log_attendance` | `attend` | defId, type, day, attachments(지급된 첨부) | 구현됨 |
   | `log_attendance` | `catchup_purchase` | defId, type, day, price, attachments(지급된 첨부) | 구현됨 |
@@ -380,7 +384,7 @@ TECH_STACK.md의 "캐시/조회 최적화"라는 표현을 아래로 구체화�
   발송을 남겨 발송→수령→삭제 생애주기가 이 컬렉션 하나로 항상 재구성 가능하게 한다.
   `insertMail()`이 멱등 스킵인지 실제 삽입인지를 boolean으로 반환하도록 바꿔, 재시도로 인한
   중복 로그를 막는다)/`claimMail()`(수령한 첨부물까지 포함)/`deleteMail()`,
-  `mailboxCleanupService.ts`의 `runMailboxCleanupJob()`(배치, `SYSTEM_ACTOR`로 기록 —
+  `mailboxCleanupService.ts`의 `runMailboxCleanupJob()`(배치, `SYSTEM_ACTORS.MAILBOX_CLEANUP`으로 기록 —
   단 `deletedCount`가 0이면 상태 변경이 없어 다른 도메인과 동일 기준으로 로그도 생략)에서
   쓰인다. 이 기능을 e2e 테스트 파일에서 실제로 타면(예: `requireAuth`를 거치는 모든 보호
   라우트, 또는 `runMailboxCleanupJob()`을 직접 호출하는 배치 테스트) 로그 DB 커넥션
@@ -656,10 +660,10 @@ TECH_STACK.md의 "캐시/조회 최적화"라는 표현을 아래로 구체화�
   택함 — 출석부 보상의 "하루 카드 1종" 제약과 동일한 이유, 다른 카드까지 같이 주려면 호출을
   한 번 더 한다). `itemType`은 gm_platform에 공통코드(`GRANT_ITEM_TYPE` 그룹)로 등록해
   드롭다운으로 선택하며 현재는 `"card"`만 유효하다. `reason`(지급 사유)은 **필수**이며
-  플레이어에게는 노출하지 않고 감사 로그(`log_mailbox`)에만 남긴다 — 이 로그의 `actorId`도
-  플레이어 본인이 아니라 `"GM"` sentinel(`auditLog.ts`의 `GM_ACTOR`)로 기록해 플레이어가
-  직접 받은 보상과 구분한다(`sendMail()`에 `actorId`/`reason` 선택 파라미터를 추가해 지원,
-  기존 호출부엔 영향 없음). **지급(grant)만 다루고 회수(차감)는 다루지 않는다** — 회수는
+  플레이어에게는 노출하지 않고 감사 로그(`log_mailbox`)에만 남긴다 — 이 로그의 행위자도
+  플레이어 본인이 아니라 GM 운영자로 기록해 플레이어가 직접 받은 보상과 구분한다. 운영자/승인자/실행
+  ID는 `X-GM-Operator-Id`/`X-GM-Approver-Id`/`X-GM-Execution-Id` 헤더에서만 읽고 요청 본문 값은
+  무시한다(`docs/18_GM_PLATFORM_INTEGRATION.md`). **지급(grant)만 다루고 회수(차감)는 다루지 않는다** — 회수는
   플레이어가 수령을 미루면 의미가 없는 즉시반영 성격의 별도 기능이라 범위 밖으로 남겨뒀다.
 
 ## MongoDB 데이터 모델링 / 원자성 전략 (확정)

@@ -148,7 +148,7 @@ player_attendance/{instanceId}
 
 - **감사 로그**(상태 변경 액션 추적): `log_auth`/`log_enhancement`/`log_synthesis`/
   `log_battle_stage`/`log_mailbox`/`log_coupon`/`log_attendance`/`log_random_box` — 공통 스키마
-  `{actorId, action, changes, occurredAt}`. 상세 정책은 `08_AUDIT_LOG_POLICY.md`.
+  `{actorType, actorId, targetPlayerId, action, changes, occurredAt}`. 상세 정책은 `08_AUDIT_LOG_POLICY.md`.
 - **DAU**: `stats_daily_active_players` — `(playerId, date)` unique, 감사 로그와 무관한
   별도 집계.
 - **전투 통계**: `attempts_battle_stage` — 승패 무관 매 시도 기록(승률/카드 조합 분석용,
