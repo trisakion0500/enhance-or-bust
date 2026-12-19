@@ -16,10 +16,10 @@
 | 언어 | TypeScript | 5.9.3 |
 | 웹 프레임워크 | Express | 4.22.3 |
 | 통신 방식 | REST API | — |
-| dev 실행기 | tsx (watch 모드) | 4.23.12 |
+| dev 실행기 | tsx (watch 모드) | 4.23.16 |
 | 로깅 | log4js | 6.9.1 |
 | 배치 스케줄러 | node-cron | 4.6.0 |
-| 구글 로그인 검증 | google-auth-library | 11.0.2 |
+| 구글 로그인 검증 | google-auth-library | 11.4.0 |
 | Git hook | husky | 9.1.7 (pre-commit) |
 
 ## 저장소
