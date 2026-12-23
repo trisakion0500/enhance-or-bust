@@ -115,7 +115,7 @@ jobs:
             grep -E "^(ℹ|#) (tests|suites|pass|fail|cancelled|skipped|todo) " "$RUNNER_TEMP/test.log" || true
             echo '```'
             echo "건너뛴 테스트:"
-            grep -E "# SKIP|﹣|미설정" "$RUNNER_TEMP/test.log" | sed 's/^/- /' || true
+            grep -E "# SKIP|﹣" "$RUNNER_TEMP/test.log" | sed 's/^/- /' || true
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: 실패 시 MongoDB/Redis/앱 로그 출력
