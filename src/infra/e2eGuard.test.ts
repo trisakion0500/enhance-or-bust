@@ -93,7 +93,3 @@ test("가드 — 리셋 스크립트는 테스트 실행으로 판별되지 않�
   assert.notEqual(status, 0);
   assert.match(stderr, REFUSED);
 });
-
-test("CI 실패 감지 확인용 — 되돌림 예정", () => {
-  assert.fail("의도된 실패");
-});
