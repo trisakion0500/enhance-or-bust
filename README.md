@@ -1,5 +1,7 @@
 # enhance-or-bust (강화하다 망함)
 
+[![CI](https://github.com/trisakion0500/enhance-or-bust/actions/workflows/ci.yml/badge.svg)](https://github.com/trisakion0500/enhance-or-bust/actions/workflows/ci.yml)
+
 > 카드를 모으고 강화하다 파괴로 잃기도 하는 방치형(Idle) RPG — 확률/동시성/서버 권위
 > 원칙을 실제로 부딪혀 보기 위한 MongoDB 학습 겸 포트폴리오 프로젝트
 
@@ -13,7 +15,8 @@
 
 - **핵심 기술**: Node.js 22 + Express + TypeScript · MongoDB(낙관적 락 + 멀티도큐먼트
   트랜잭션 + Change Streams) · Redis(세션/분산 락) · 바닐라 JavaScript
-- **정량 현황**: 8개 바운디드 컨텍스트, API 엔드포인트 56개(GM 연동 35개 포함), e2e 테스트 9개 도메인
+- **정량 현황**: 8개 바운디드 컨텍스트, API 엔드포인트 56개(GM 연동 35개, `/health` 포함),
+  테스트 145개(CI 기준 통과 143 · 건너뜀 2 — coupon_platform 실서버가 필요한 쿠폰 테스트, 2026-12-24 기준)
 - **기술적 강조점**: Redis 짧은 TTL 락으로 낙관적 락 재시도 폭주 방지 · `(sourceType,
   sourceId)` 유니크 인덱스 기반 우편 멱등 발송 · 마스터 데이터 Change Stream + 폴링
   이중 안전망 · 스케일아웃 대비 로그 파일 인스턴스 suffix
