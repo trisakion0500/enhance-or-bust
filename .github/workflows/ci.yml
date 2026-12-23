@@ -1,0 +1,127 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  # 저장소에 .nvmrc/engines 고정값이 없어 로컬 개발 버전과 맞춘다.
+  NODE_VERSION: "22.15.0"
+  # CI 전용 계정. 비밀번호는 아래 첫 단계에서 실행마다 새로 만든다.
+  # Dependabot PR은 Actions secret을 읽지 못하므로 secret을 쓰지 않는다.
+  MONGO_ROOT_USER: ci_root
+  MONGO_E2E_USER: eob_ci
+  MONGO_E2E_LOG_USER: eob_log_ci
+
+jobs:
+  test:
+    name: 설치/빌드/테스트
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: CI 전용 비밀번호 생성 (실행마다 새로)
+        run: |
+          for name in MONGO_ROOT_PASSWORD MONGO_E2E_PASSWORD MONGO_E2E_LOG_PASSWORD REDIS_PASSWORD; do
+            value=$(openssl rand -hex 16)
+            echo "::add-mask::$value"
+            echo "$name=$value" >> "$GITHUB_ENV"
+          done
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - name: 의존성 설치
+        run: npm ci
+
+      - name: 빌드(타입 검사 포함)
+        run: npm run build
+
+      # 트랜잭션(우편 수령)과 Change Stream(마스터 데이터 리로드) 때문에 레플리카셋이 필수다.
+      # 인증과 레플리카셋을 같이 켜려면 keyFile이 필요해 service container 대신 직접 띄운다.
+      - name: MongoDB 7.0 기동 (단일 노드 레플리카셋 rs0, 인증)
+        run: |
+          KEYFILE="$RUNNER_TEMP/mongo-keyfile"
+          openssl rand -base64 756 > "$KEYFILE"
+          chmod 400 "$KEYFILE"
+          sudo chown 999:999 "$KEYFILE"   # 컨테이너의 mongodb 사용자
+          docker run -d --name mongo -p 127.0.0.1:27017:27017 \
+            -e MONGO_INITDB_ROOT_USERNAME="$MONGO_ROOT_USER" \
+            -e MONGO_INITDB_ROOT_PASSWORD="$MONGO_ROOT_PASSWORD" \
+            -v "$KEYFILE:/etc/mongo-keyfile:ro" \
+            mongo:7.0 --replSet rs0 --keyFile /etc/mongo-keyfile --bind_ip_all
+
+      - name: Redis 7.4 기동 (비밀번호)
+        run: |
+          docker run -d --name redis -p 127.0.0.1:6380:6379 \
+            redis:7.4-alpine redis-server --requirepass "$REDIS_PASSWORD"
+
+      - name: 레플리카셋 초기화, primary 대기, e2e 계정 생성
+        run: |
+          msh() { docker exec mongo mongosh --quiet -u "$MONGO_ROOT_USER" -p "$MONGO_ROOT_PASSWORD" --authenticationDatabase admin --eval "$1"; }
+          # 이미지의 초기화(root 계정 생성) 후 재시작이 끝나야 접속이 안정적이다.
+          for i in $(seq 1 60); do docker logs mongo 2>&1 | grep -q "MongoDB init process complete" && break; sleep 1; done
+          for i in $(seq 1 30); do msh 'db.adminCommand({ping:1}).ok' >/dev/null 2>&1 && break; sleep 1; done
+          # 러너가 127.0.0.1:27017로 접속하므로 멤버 호스트도 그 주소로 지정한다(컨테이너 호스트명이면 러너에서 해석 불가).
+          msh 'rs.initiate({_id:"rs0", members:[{_id:0, host:"127.0.0.1:27017"}]})'
+          for i in $(seq 1 30); do
+            [ "$(msh 'db.hello().isWritablePrimary')" = "true" ] && break
+            sleep 1
+          done
+          [ "$(msh 'db.hello().isWritablePrimary')" = "true" ] || { echo "primary 선출 대기 시간 초과"; exit 1; }
+          msh "
+            db.getSiblingDB('enhance_or_bust_e2e').createUser({user:'$MONGO_E2E_USER', pwd:'$MONGO_E2E_PASSWORD', roles:[{role:'readWrite', db:'enhance_or_bust_e2e'}]});
+            db.getSiblingDB('enhance_or_bust_log_e2e').createUser({user:'$MONGO_E2E_LOG_USER', pwd:'$MONGO_E2E_LOG_PASSWORD', roles:[{role:'readWrite', db:'enhance_or_bust_log_e2e'}]});
+          "
+          for i in $(seq 1 30); do [ "$(docker exec redis redis-cli -a "$REDIS_PASSWORD" --no-auth-warning ping)" = "PONG" ] && break; sleep 1; done
+
+      - name: .env.test 작성 (.env.test.example 기반, 더미값)
+        run: |
+          cp .env.test.example .env.test
+          set_env() {
+            grep -q "^$1=" .env.test || { echo "::error::.env.test.example에 $1 키가 없습니다"; exit 1; }
+            sed -i "s|^$1=.*|$1=$2|" .env.test
+          }
+          set_env MONGO_APP_USERNAME "$MONGO_E2E_USER"
+          set_env MONGO_APP_PASSWORD "$MONGO_E2E_PASSWORD"
+          set_env MONGO_APP_USERNAME_LOG "$MONGO_E2E_LOG_USER"
+          set_env MONGO_APP_PASSWORD_LOG "$MONGO_E2E_LOG_PASSWORD"
+          set_env REDIS_PASSWORD "$REDIS_PASSWORD"
+          # 나머지 changeme(구글/페이스북/GM/쿠폰 키)는 그대로 둔다 — 테스트가 외부 서버를 호출하지 않는다.
+          # 쿠폰 콘솔 계정은 비워 둬 coupon_platform 실서버가 필요한 테스트를 건너뛴다.
+          # 설정 코드가 읽는 키가 모두 있는지 확인한다(테스트는 .env를 읽지 않아 빠지면 기본값으로 조용히 돈다).
+          missing=$(grep -oE 'process\.env\.[A-Z_]+' src/config/env.ts | sed 's/process\.env\.//' | sort -u \
+            | while read -r k; do grep -q "^$k=" .env.test || echo "$k"; done)
+          [ -z "$missing" ] || { echo "::error::.env.test에 없는 키: $missing"; exit 1; }
+
+      - name: 테스트 (npm test — DB 리셋 후 전체 실행)
+        run: |
+          set -o pipefail
+          npm test 2>&1 | tee "$RUNNER_TEMP/test.log"
+
+      - name: 테스트 수 요약
+        if: always()
+        run: |
+          {
+            echo "### npm test"
+            echo '```'
+            grep -E "^(ℹ|#) (tests|suites|pass|fail|cancelled|skipped|todo) " "$RUNNER_TEMP/test.log" || true
+            echo '```'
+            echo "건너뛴 테스트:"
+            grep -E "# SKIP|﹣|미설정" "$RUNNER_TEMP/test.log" | sed 's/^/- /' || true
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 실패 시 MongoDB/Redis/앱 로그 출력
+        if: failure()
+        run: |
+          echo "===== mongo ====="; docker logs mongo 2>&1 | tail -n 200 || true
+          echo "===== redis ====="; docker logs redis 2>&1 | tail -n 100 || true
+          for f in logs/*.log; do [ -f "$f" ] && { echo "===== $f ====="; tail -n 300 "$f"; }; done
+          echo "===== test.log ====="; tail -n 300 "$RUNNER_TEMP/test.log" 2>/dev/null || true

@@ -1,4 +1,4 @@
-# 의존성 갱신 PR. CI가 없으므로 병합 전에 로컬에서 npm ci, npm run build, npm test로 확인한다.
+# 의존성 갱신 PR. CI(.github/workflows/ci.yml)가 npm ci, npm run build, npm test를 자동 실행하므로 통과를 확인한 뒤 병합한다.
 version: 2
 updates:
   - package-ecosystem: npm
