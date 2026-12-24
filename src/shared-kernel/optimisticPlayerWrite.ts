@@ -11,10 +11,16 @@ const MAX_OPTIMISTIC_LOCK_RETRIES = 5;
  * @author trisakion
  */
 export interface OptimisticRetryHooks<T> {
-  /** `save()` 성공 직후에만 실행할 부수효과(예: 우편 발송) — 재시도 전체에서 한 번만 호출된다. */
+  /**
+   * 저장 방법을 바꿔야 할 때만 넘긴다(전투 승리: player 저장 + 보상 우편 insert를 트랜잭션 하나로
+   * 묶음). 생략하면 `playerRepository.save(player)`. 버전 충돌은 `save()`와 똑같이
+   * COMMON.CONFLICT로 던져야 하고, 그러면 이 루프가 트랜잭션 밖에서 재조회 후 재시도한다.
+   */
+  persist?: (player: Player, result: T) => Promise<void>;
+  /** 저장이 확정된 직후에만 실행할 부수효과(예: 감사 로그) — 재시도 전체에서 한 번만 호출된다. */
   onSaved?: (result: T) => Promise<void>;
   /**
-   * `apply`가 실제로 `player`를 바꿨는지 판단한다 — false면 `save()`(및 `onSaved`)를 건너뛰고
+   * `apply`가 실제로 `player`를 바꿨는지 판단한다 — false면 저장(및 `onSaved`)을 건너뛰고
    * 그 자리에서 바로 반환한다(예: 전투 패배처럼 상태 변경이 없는 경우 불필요한 쓰기를 피함).
    * 생략 시 항상 저장한다.
    */
@@ -42,7 +48,7 @@ export async function withOptimisticRetry<T>(
   apply: (player: Player) => T,
   hooks: OptimisticRetryHooks<T> = {},
 ): Promise<T> {
-  const { onSaved, shouldSave } = hooks;
+  const { persist = player => playerRepository.save(player), onSaved, shouldSave } = hooks;
 
   return withPlayerLock(playerId, async () => {
     for (let attempt = 0; attempt < MAX_OPTIMISTIC_LOCK_RETRIES; attempt++) {
@@ -53,7 +59,7 @@ export async function withOptimisticRetry<T>(
       if (shouldSave && !shouldSave(result)) return result;
 
       try {
-        await playerRepository.save(player);
+        await persist(player, result);
         if (onSaved) await onSaved(result);
         return result;
       } catch (err) {

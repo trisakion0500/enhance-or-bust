@@ -36,7 +36,7 @@ graph TB
     end
 
     players -. "ClaimMail 트랜잭션" .- mailbox
-    players -. "sendMail (멱등, sourceType+sourceId)" .- mailbox
+    players -. "전투 승리 트랜잭션 (저장 + 보상 우편)" .- mailbox
     couponRedemptions -. "reserve 성공 직후 상태 기록 → sendMail(sourceId=usageId)" .- mailbox
     players -. "GET /player/me 로그인 처리(processLoginAttendance)" .- attendance
     attendance -. "sendMail(sourceType=attendance/attendance_event)" .- mailbox
@@ -79,13 +79,16 @@ player_mailbox/{mailId}
 ├─ createdAt, expiresAt, claimedAt, deletedAt
 ```
 
-- **발송(SendMail)**: player 갱신 성공 → player_mailbox insert(트랜잭션 대신 멱등키 방식).
-  중복은 2단으로 막는다 — 1차: `sendMail()`은 저장 성공 뒤 `onSaved`에서 1회만 호출되어
-  낙관적 락 재시도 중엔 insert 자체가 반복되지 않는다. 2차: 같은 `sourceId`로 다시 보내는
-  경로(쿠폰 재처리 배치 등)의 중복은 `(sourceType, sourceId)` unique 인덱스가 E11000으로
-  차단한다.
+- **발송 — 전투 승리 보상**: player 저장(`clearedStage`/EXP) + player_mailbox insert를
+  멀티도큐먼트 **트랜잭션**으로 묶는다. 우편을 못 넣으면 클리어도 롤백된다. player 저장은
+  여기서도 `version` 조건부 업데이트이며, 충돌하면 트랜잭션 밖에서 재조회 후 재시도한다.
+- **발송 — 그 외(`sendMail()`: 출석 자동 지급·쿠폰·GM 지급)**: player를 함께 바꾸지 않으므로
+  트랜잭션 없이 insert 한 번으로 끝난다. 같은 `sourceId`로 다시 보내는 경로(쿠폰 재처리 배치
+  등)의 중복은 `(sourceType, sourceId)` unique 인덱스가 E11000으로 차단한다.
 - **수령(ClaimMail)**: player_mailbox 상태 변경 + player 지급을 멀티도큐먼트 **트랜잭션**으로
-  묶는다 — 두 컬렉션에 걸친 유일한 쓰기라 트랜잭션이 필요한 케이스.
+  묶는다. player에는 `version`을 비교하지 않고 `$inc`/`$push`만 하되 `version`도 1 올려, 동시에
+  진행 중인 전투·강화 저장이 충돌을 알아채고 재조회하게 한다.
+- 세 컬렉션을 묶는 출석 캐치업 구매는 아래 player_attendance 절 참고.
 - **삭제**는 `deletedAt` 플래그만(하드 삭제 아님), 만료 정리 배치만 실제 물리 삭제.
 
 ## player_coupon 컬렉션 (별도 컬렉션)

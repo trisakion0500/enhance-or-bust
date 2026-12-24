@@ -1,4 +1,4 @@
-import type { Collection, Db, MongoServerError } from "mongodb";
+import type { ClientSession, Collection, Db, MongoServerError } from "mongodb";
 import { BusinessException } from "../../../shared-kernel/businessException.js";
 import { ERROR_MAP } from "../../../shared-kernel/errorMap.js";
 import { COLLECTIONS } from "../../../shared-kernel/collectionNames.js";
@@ -64,11 +64,13 @@ export interface PlayerDocument {
 
 /**
  * `Player` 애그리게잇을 `player` 컬렉션 단일 문서에 매핑하는 MongoDB 구현체.
- * CLAUDE.md의 MongoDB 모델링 전략(낙관적 락, 트랜잭션 없음)을 그대로 따른다 — 조건부
- * 업데이트(쿼리에 `version` 포함)로 원자성을 확보하고, 실패하면 호출부가 재조회 후 재시도한다.
+ * 조건부 업데이트(쿼리에 `version` 포함)로 원자성을 확보하고, 실패하면 호출부가 재조회 후
+ * 재시도한다. 단일 문서 쓰기라 기본은 트랜잭션이 없고, 우편 발송과 묶이는 전투 승리 저장만
+ * 호출부가 트랜잭션 세션을 넘긴다.
  * @author trisakion
  * @modified trisakion 생성 이후 수정 이력 있음(상세 날짜/내용은 소급 정리 대상 밖 — git log 참고)
  * @modified 2026-09-17 trisakion updateLastLoginAt() 추가, createdAt/lastLoginAt 매핑 반영
+ * @modified 2026-12-24 trisakion save()에 선택적 session 추가(전투 보상 트랜잭션)
  */
 export class MongoPlayerRepository implements PlayerRepository {
   private readonly collection: Collection<PlayerDocument>;
@@ -107,13 +109,15 @@ export class MongoPlayerRepository implements PlayerRepository {
 
   /**
    * @param player 저장할 플레이어(이 인스턴스의 version이 기대 버전으로 쓰인다)
+   * @param session 다른 컬렉션과 묶는 트랜잭션 세션(선택)
    * @throws {BusinessException} `player.version`이 DB의 현재 버전과 다르면(동시 수정 충돌) COMMON.CONFLICT
    */
-  async save(player: Player): Promise<void> {
+  async save(player: Player, session?: ClientSession): Promise<void> {
     const doc = MongoPlayerRepository.toDocument(player);
     const result = await this.collection.updateOne(
       { _id: player.playerId, version: player.version },
       { $set: { inventory: doc.inventory, economy: doc.economy, clearedStage: doc.clearedStage }, $inc: { version: 1 } },
+      { session },
     );
 
     if (result.matchedCount === 0)
