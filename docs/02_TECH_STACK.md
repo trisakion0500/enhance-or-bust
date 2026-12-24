@@ -19,14 +19,14 @@
 | dev 실행기 | tsx (watch 모드) | 4.23.16 |
 | 로깅 | log4js | 6.9.1 |
 | 배치 스케줄러 | node-cron | 4.6.0 |
-| 구글 로그인 검증 | google-auth-library | 11.4.0 |
+| 구글 로그인 검증 | google-auth-library | 11.4.1 |
 | Git hook | husky | 9.1.7 (pre-commit) |
 
 ## 저장소
 
 | 항목 | 선택 | 버전/드라이버 |
 |---|---|---|
-| MongoDB | 영구 저장소(앱 DB) + 감사 로그/DAU/통계 전용 물리 분리 DB(`enhance_or_bust_log`) | 드라이버 `mongodb` 7.9.1. Change Streams/멀티도큐먼트 트랜잭션(ClaimMail)을 쓰므로 로컬도 반드시 **replica set**(단일 노드도 가능)으로 띄운다 |
+| MongoDB | 영구 저장소(앱 DB) + 감사 로그/DAU/통계 전용 물리 분리 DB(`enhance_or_bust_log`) | 드라이버 `mongodb` 7.10.1. Change Streams/멀티도큐먼트 트랜잭션(ClaimMail)을 쓰므로 로컬도 반드시 **replica set**(단일 노드도 가능)으로 띄운다 |
 | Redis | 세션 저장, 분산 락(플레이어 단위 짧은 TTL), 가입 보류 상태 임시 저장 | 드라이버 `redis` 4.7.1 |
 
 ## 프론트엔드
