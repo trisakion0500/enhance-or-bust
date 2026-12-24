@@ -15,6 +15,12 @@ import { MongoMailboxRepository } from "../../mailbox/infrastructure/mongoMailbo
 import { connectRedis, redisClient } from "../../../infra/redis.js";
 import { createSession } from "../../auth/infrastructure/sessionStore.js";
 import { createServer } from "../../../server.js";
+import type { Mail } from "../../mailbox/domain/mail.js";
+import { sendMail } from "../../mailbox/application/mailboxService.js";
+import { playerActor } from "../../../shared-kernel/auditLog.js";
+import { config } from "../../../config/env.js";
+import { MongoServerError } from "mongodb";
+import type { ClientSession } from "mongodb";
 
 interface MailDto {
   mailId: string;
@@ -37,6 +43,31 @@ interface MailDto {
  * @author trisakion
  */
 
+/** 실제 저장소 동작 직전/직후에 끼워 넣는 장애·경합 주입 지점 — 쓰는 테스트가 `finally`에서 비운다. */
+const inject: {
+  /** 우편 insert 직전에 실행 — 예외를 던지면 insert 실패가 된다 */
+  beforeInsertMail?: (mail: Mail) => Promise<void>;
+  /** player 조회 직후(저장 전)에 실행 — 여기서 player를 바꾸면 저장 시 버전 충돌이 난다 */
+  afterFindPlayer?: () => Promise<void>;
+} = {};
+
+/** 실제 Mongo 저장소에 {@link inject} 지점만 추가한 플레이어 저장소. */
+class InjectablePlayerRepository extends MongoPlayerRepository {
+  override async findById(playerId: string): Promise<Player | null> {
+    const player = await super.findById(playerId);
+    await inject.afterFindPlayer?.();
+    return player;
+  }
+}
+
+/** 실제 Mongo 저장소에 {@link inject} 지점만 추가한 우편 저장소. */
+class InjectableMailboxRepository extends MongoMailboxRepository {
+  override async insertMail(mail: Mail, session?: ClientSession): Promise<boolean> {
+    await inject.beforeInsertMail?.(mail);
+    return super.insertMail(mail, session);
+  }
+}
+
 let baseUrl: string;
 let playerRepository: MongoPlayerRepository;
 let httpServer: import("node:http").Server;
@@ -47,8 +78,8 @@ before(async () => {
   await connectRedis();
   await masterDataCache.loadAll(db);
 
-  playerRepository = new MongoPlayerRepository(db);
-  httpServer = createServer(playerRepository, new MongoMailboxRepository(db), db).listen(0);
+  playerRepository = new InjectablePlayerRepository(db);
+  httpServer = createServer(playerRepository, new InjectableMailboxRepository(db), db).listen(0);
   await new Promise<void>(resolve => httpServer.once("listening", resolve));
   const { port } = httpServer.address() as AddressInfo;
   baseUrl = `http://127.0.0.1:${port}`;
@@ -105,11 +136,21 @@ async function readPlayer(playerId: string) {
     .db(process.env.MONGO_APP_DATABASE)
     .collection<{
       _id: string;
+      version: number;
       clearedStage: number;
       inventory: { cardId: string; templateId: string; level: number; exp: number }[];
       economy: { gold: number; enhancementStone: number };
     }>(COLLECTIONS.PLAYERS)
     .findOne({ _id: playerId });
+}
+
+/** 이 플레이어에게 남은 전투 클리어/우편 발송 감사 로그 수. */
+async function countRewardLogs(playerId: string) {
+  const logDb = mongoLogClient.db(config.mongoAppDatabaseLog);
+  return {
+    clear: await logDb.collection(COLLECTIONS.LOG_BATTLE_STAGE).countDocuments({ targetPlayerId: playerId, action: "clear" }),
+    send: await logDb.collection(COLLECTIONS.LOG_MAILBOX).countDocuments({ targetPlayerId: playerId, action: "send" }),
+  };
 }
 
 async function clearStage(stageId: number, squadCardIds: string[], cookie: string) {
@@ -295,6 +336,150 @@ test("세션 쿠키 없이 요청하면 401로 거부된다", async () => {
     });
     assert.equal(res.status, 401);
   } finally {
+    await deleteTestPlayer(playerId);
+  }
+});
+
+test("최초 클리어 승리 시 우편 insert가 실패하면 아무것도 저장되지 않고, 재도전하면 최초 클리어 보상을 받는다", async () => {
+  const { playerId, cardId, cookie } = await createTestPlayer();
+  try {
+    inject.beforeInsertMail = async () => {
+      throw new Error("주입한 우편 insert 실패");
+    };
+    const failed = await clearStage(1, [cardId], cookie);
+    assert.equal(failed.res.status, 500);
+
+    const player = await readPlayer(playerId);
+    assert.equal(player!.clearedStage, 0);
+    assert.equal(player!.inventory[0].exp, 0);
+    assert.equal(player!.version, 0);
+    assert.equal((await listMails(cookie)).length, 0);
+    assert.deepEqual(await countRewardLogs(playerId), { clear: 0, send: 0 });
+
+    inject.beforeInsertMail = undefined;
+    const retried = await clearStage(1, [cardId], cookie);
+    assert.equal(retried.body.won, true);
+    assert.equal(retried.body.rewardGold, 10); // 파밍(farmRewardRate 0.5)이면 5
+    assert.equal(retried.body.clearedStage, 1);
+    const mails = await listMails(cookie);
+    assert.equal(mails.length, 1);
+    assert.equal(mails[0].attachments.gold, 10);
+    assert.deepEqual(await countRewardLogs(playerId), { clear: 1, send: 1 });
+  } finally {
+    inject.beforeInsertMail = undefined;
+    await deleteTestPlayer(playerId);
+  }
+});
+
+test("보상 우편이 중복 키로 거부되면(insertMail=false) 클리어도 롤백된다", async () => {
+  const { playerId, cardId, cookie } = await createTestPlayer();
+  const mailbox = new MongoMailboxRepository(mongoClient.db(process.env.MONGO_APP_DATABASE));
+  try {
+    // 같은 sourceId의 우편을 트랜잭션 밖에서 먼저 넣어 실제 E11000을 일으킨다.
+    inject.beforeInsertMail = async mail => {
+      await mailbox.insertMail({ ...mail, mailId: randomUUID() } as Mail);
+    };
+    const { res, body } = await clearStage(1, [cardId], cookie);
+    assert.equal(res.status, 500);
+    assert.equal(body.result, 8999);
+
+    const player = await readPlayer(playerId);
+    assert.equal(player!.clearedStage, 0);
+    assert.equal(player!.inventory[0].exp, 0);
+    assert.equal(player!.version, 0);
+    assert.equal((await listMails(cookie)).length, 1); // 테스트가 미리 넣은 1통뿐
+    assert.deepEqual(await countRewardLogs(playerId), { clear: 0, send: 0 });
+  } finally {
+    inject.beforeInsertMail = undefined;
+    await deleteTestPlayer(playerId);
+  }
+});
+
+test("트랜잭션 콜백이 다시 실행돼도 같은 우편 1통과 저장 1회, 감사 로그 1건만 남는다", async () => {
+  const { playerId, cardId, cookie } = await createTestPlayer();
+  const attempted: Mail[] = [];
+  try {
+    inject.beforeInsertMail = async mail => {
+      attempted.push(mail);
+      if (attempted.length === 1)
+        throw new MongoServerError({ message: "주입한 일시적 오류", code: 112, errorLabels: ["TransientTransactionError"] });
+    };
+    const { body } = await clearStage(1, [cardId], cookie);
+    assert.equal(body.won, true);
+    assert.equal(attempted.length, 2);
+    assert.equal(attempted[0], attempted[1]); // 재실행 때 우편(ID/보상)을 새로 만들지 않는다
+
+    const player = await readPlayer(playerId);
+    assert.equal(player!.clearedStage, 1);
+    assert.equal(player!.inventory[0].exp, 5);
+    assert.equal(player!.version, 1);
+    assert.equal((await listMails(cookie)).length, 1);
+    assert.deepEqual(await countRewardLogs(playerId), { clear: 1, send: 1 });
+  } finally {
+    inject.beforeInsertMail = undefined;
+    await deleteTestPlayer(playerId);
+  }
+});
+
+/** 전투와 우편 수령이 겹친 뒤의 공통 검증 — 수령분과 클리어 결과가 모두 한 번씩만 반영돼야 한다. */
+async function assertClaimAndClearBothApplied(playerId: string, cardId: string, cookie: string) {
+  const player = await readPlayer(playerId);
+  assert.equal(player!.economy.gold, 1_000_100); // 기존 100만 + 수령 100
+  assert.equal(player!.inventory.length, 2); // 출전 카드 + 수령한 카드
+  assert.equal(player!.inventory.find(c => c.cardId === cardId)!.exp, 5);
+  assert.equal(player!.clearedStage, 1);
+  assert.equal(player!.version, 2);
+
+  const mails = await listMails(cookie);
+  const rewards = mails.filter(m => m.sourceType === "stage_clear");
+  assert.equal(mails.length, 2);
+  assert.equal(rewards.length, 1);
+  assert.equal(rewards[0].claimedAt, null);
+  assert.equal(rewards[0].attachments.gold, 10);
+  assert.deepEqual(await countRewardLogs(playerId), { clear: 1, send: 2 }); // send: 준비 우편 1 + 보상 1
+}
+
+/** 골드 100 + 카드 1장이 담긴 수령 대기 우편을 준비한다. */
+async function sendClaimableMail(playerId: string, cookie: string): Promise<string> {
+  const mailbox = new MongoMailboxRepository(mongoClient.db(process.env.MONGO_APP_DATABASE));
+  await sendMail(playerId, "수령 대기", { gold: 100, cardTemplateIds: ["N_01"] }, "test", randomUUID(), playerActor(playerId), mailbox);
+  return (await listMails(cookie))[0].mailId;
+}
+
+test("전투가 player를 읽은 뒤 우편 수령이 먼저 끝나면 버전 충돌로 재조회해 둘 다 반영된다", async () => {
+  const { playerId, cardId, cookie } = await createTestPlayer();
+  try {
+    const mailId = await sendClaimableMail(playerId, cookie);
+    let finds = 0;
+    inject.afterFindPlayer = async () => {
+      if (++finds === 1) assert.equal((await claimMail(mailId, cookie)).res.status, 200);
+    };
+    const { body } = await clearStage(1, [cardId], cookie);
+    assert.equal(body.won, true);
+    assert.equal(finds, 2);
+    await assertClaimAndClearBothApplied(playerId, cardId, cookie);
+  } finally {
+    inject.afterFindPlayer = undefined;
+    await deleteTestPlayer(playerId);
+  }
+});
+
+test("전투 트랜잭션이 커밋되기 전에 같은 플레이어가 우편을 수령해도 둘 다 한 번씩만 반영된다", async () => {
+  const { playerId, cardId, cookie } = await createTestPlayer();
+  try {
+    const mailId = await sendClaimableMail(playerId, cookie);
+    let claiming: ReturnType<typeof claimMail> | undefined;
+    // player 저장 뒤 커밋 전 시점에 수령을 시작해 두 트랜잭션이 같은 player 문서에서 부딪히게 한다.
+    inject.beforeInsertMail = async () => {
+      claiming ??= claimMail(mailId, cookie);
+      await new Promise(resolve => setTimeout(resolve, 100));
+    };
+    const { body } = await clearStage(1, [cardId], cookie);
+    assert.equal(body.won, true);
+    assert.equal((await claiming!).res.status, 200);
+    await assertClaimAndClearBothApplied(playerId, cardId, cookie);
+  } finally {
+    inject.beforeInsertMail = undefined;
     await deleteTestPlayer(playerId);
   }
 });

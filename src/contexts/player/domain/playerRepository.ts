@@ -1,3 +1,4 @@
+import type { ClientSession } from "mongodb";
 import type { Player } from "./player.js";
 
 /**
@@ -5,6 +6,7 @@ import type { Player } from "./player.js";
  * @author trisakion
  * @modified trisakion 생성 이후 수정 이력 있음(상세 날짜/내용은 소급 정리 대상 밖 — git log 참고)
  * @modified 2026-09-17 trisakion updateLastLoginAt() 추가
+ * @modified 2026-12-24 trisakion save()에 선택적 session 추가(전투 보상 트랜잭션)
  */
 export interface PlayerRepository {
   /**
@@ -25,9 +27,11 @@ export interface PlayerRepository {
   /**
    * `player.version`과 DB의 현재 버전이 일치할 때만 갱신한다(조건부 업데이트).
    * @param player 저장할 플레이어(이 인스턴스의 version이 기대 버전으로 쓰인다)
+   * @param session 다른 컬렉션과 같은 트랜잭션으로 묶어야 할 때만 전달(전투 승리 시 보상 우편
+   *   발송) — 단일 문서만 바꾸는 일반 저장은 생략
    * @throws {BusinessException} 버전이 어긋나면(동시 수정 충돌) COMMON.CONFLICT — 호출부가 재조회 후 재시도한다.
    */
-  save(player: Player): Promise<void>;
+  save(player: Player, session?: ClientSession): Promise<void>;
 
   /**
    * 신규 플레이어를 최초 삽입한다. 같은 `(platformType, platformUserId)`로 동시에 두 번 호출돼도(예: 최초

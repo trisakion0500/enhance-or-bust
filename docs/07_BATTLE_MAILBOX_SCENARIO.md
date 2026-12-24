@@ -1,6 +1,6 @@
 # 07_BATTLE_MAILBOX_SCENARIO.md
 
-전투(Battle-Stage) 클리어부터 우편(Mailbox) 발송·수령까지 이어지는 흐름과 멱등성 설계.
+전투(Battle-Stage) 클리어부터 우편(Mailbox) 발송·수령까지 이어지는 흐름과 원자성·멱등성 설계.
 
 ## 왜 보상을 즉시 지급하지 않고 우편을 경유하는가
 
@@ -10,13 +10,20 @@
 쓰는데, 재시도 도중 같은 보상을 여러 번 지급하면 안 된다. EXP는 "우편으로 받는
 경험치"가 게임 모델과 맞지 않아 예외로 즉시 지급한다.
 
-중복 발송은 2단으로 막는다.
+## 클리어와 보상 우편을 함께 저장하는 방법
 
-- **1차 — 호출 구조**: `sendMail()`은 player 저장이 성공한 뒤 `onSaved`에서 1회만
-  호출한다(`optimisticPlayerWrite.ts`). 낙관적 락 재시도 중에는 insert 자체가 반복되지
-  않는다. `sourceId`도 재시도 루프 밖에서 1회만 생성한다(`battleStageService.ts`).
-- **2차 — 유니크 인덱스**: `(sourceType, sourceId)` unique 인덱스가 같은 `sourceId`로 다시
-  보내는 경로(쿠폰 재처리 배치 등)의 중복을 E11000으로 차단한다.
+승리하면 player 저장과 우편 insert를 트랜잭션 하나로 묶는다(`battleStageService.ts`의
+`saveWithRewardMail()`). 둘 다 저장되거나 둘 다 저장되지 않는다.
+
+- **우편 insert 실패**: 클리어도 롤백되고 500으로 응답한다. `clearedStage`가 그대로라 다시
+  도전하면 최초 클리어로 판정된다.
+- **버전 충돌**: 그 사이 우편 수령 등으로 `version`이 바뀌었으면 롤백하고, 트랜잭션 밖에서
+  재조회해 전투를 다시 계산한다(`optimisticPlayerWrite.ts`, 최대 5회).
+- **콜백 재실행**: 쓰기 충돌 같은 일시적 오류면 드라이버가 콜백을 다시 실행한다. 그래서 콜백에는
+  DB 쓰기만 두고, 전투 계산·난수·`sourceId`·우편 생성은 밖에서 끝낸다.
+- **중복 키**: `insertMail()`이 false를 돌려주면 트랜잭션은 이미 중단된 상태라 예외를 던져
+  롤백한다. `sourceId`가 요청마다 새 UUID라 정상 흐름에서는 일어나지 않는다.
+- **감사 로그**: 롤백되지 않는 별도 DB라 커밋 후 `onSaved`에서 남긴다.
 
 ## 흐름
 
@@ -35,13 +42,17 @@ sequenceDiagram
     loop 낙관적 락 재시도
         O->>O: 라운드제 전투 시뮬레이션(서버가 직접 판정)
         alt 승리
-            O->>P: EXP + clearedStage 즉시 반영 (conditional update)
+            rect rgba(128, 128, 128, 0.15)
+                Note over O,M: 트랜잭션 — 하나라도 실패하면 모두 롤백
+                O->>P: EXP + clearedStage 반영 (version 조건부 업데이트)
+                O->>M: 보상 우편 insert(sourceId)
+            end
         else 패배
             O->>O: 상태 변경 없음 — 저장 스킵(shouldSave=false)
         end
     end
-    opt 승리 저장 성공(onSaved)
-        O->>M: sendMail(sourceId) — 멱등
+    opt 승리 커밋 후(onSaved)
+        O->>O: 감사 로그(log_mailbox send, log_battle_stage clear)
     end
     O->>A: 승패 무관 매 시도 기록(withOptimisticRetry 결과 이후, 별도 통계 컬렉션)
     O-->>C: 응답(won, rounds, rewardGold 등 — 재화/카드는 아직 지갑에 미반영)
@@ -62,7 +73,7 @@ sequenceDiagram
 
 ## 인벤토리 슬롯 상한과의 상호작용
 
-- **SendMail 시점**: 상한과 무관하게 무조건 발송 — 아직 인벤토리를 건드리지 않아 체크할
+- **발송 시점**: 상한과 무관하게 무조건 발송 — 아직 인벤토리를 건드리지 않아 체크할
   대상이 없다.
 - **ClaimMail 시점**: 카드 첨부물이 있을 때만 `현재 인벤토리 수 + 첨부 카드 수 >
   INVENTORY_SLOT_CAP`을 검증한다. 초과 시 골드/강화석 등 동봉 보상도 함께 거부한다

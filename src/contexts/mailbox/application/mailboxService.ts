@@ -35,6 +35,7 @@ import { COLLECTIONS } from "../../../shared-kernel/collectionNames.js";
  * @modified 2026-10-01 trisakion GM 지급(`grantMailToPlayer`)에서 actorId를 플레이어 본인이
  *   아닌 GM으로 남겨야 해서 actorId/reason 선택 파라미터 추가
  * @modified 2026-12-18 trisakion 행위자 기본값(수신자)을 없애고 actor를 필수로 변경, reason은 auditExtra로 통합
+ * @modified 2026-12-24 trisakion 전투 승리가 우편 insert만 트랜잭션에 넣을 수 있게 buildMail()/writeMailSentLog()로 분리
  */
 export async function sendMail(
   playerId: string,
@@ -47,6 +48,35 @@ export async function sendMail(
   expiryMs: number = MAIL_EXPIRY_MS,
   auditExtra: Record<string, unknown> = {},
 ): Promise<boolean> {
+  const mail = buildMail(playerId, title, attachments, sourceType, sourceId, expiryMs);
+  const inserted = await mailboxRepository.insertMail(mail);
+  // 재시도로 인한 멱등 스킵(이미 발송된 건)까지 로그로 남기면 중복 기록이 되므로, 실제로
+  // 새로 삽입됐을 때만 남긴다.
+  if (inserted) await writeMailSentLog(mail, actor, auditExtra);
+  return inserted;
+}
+
+/**
+ * 첨부물을 검증하고 발송할 우편 객체를 만든다(DB 접근 없음). 보통은 {@link sendMail}을 쓰고,
+ * 우편 insert를 다른 쓰기와 한 트랜잭션으로 묶어야 하는 호출부(전투 승리)만 직접 쓴다.
+ * @param playerId 수신자
+ * @param title 우편 제목
+ * @param attachments 첨부 보상
+ * @param sourceType 발송 트리거 종류
+ * @param sourceId 발송 트리거 인스턴스 식별자
+ * @param expiryMs 발송 시각으로부터 만료까지 걸리는 시간(ms)
+ * @returns 아직 저장되지 않은 우편
+ * @throws {BusinessException} 첨부물이 잘못됐으면 MAILBOX.VALIDATION_FAILED
+ * @author trisakion
+ */
+export function buildMail(
+  playerId: string,
+  title: string,
+  attachments: MailAttachments,
+  sourceType: string,
+  sourceId: string,
+  expiryMs: number,
+): Mail {
   for (const amount of [attachments.gold, attachments.enhancementStone, attachments.diamond]) {
     if (amount !== undefined && (!Number.isFinite(amount) || amount < 0))
       throw new BusinessException(ERROR_MAP.MAILBOX.VALIDATION_FAILED, { attachments });
@@ -58,18 +88,25 @@ export async function sendMail(
 
   const createdAt = new Date();
   const expiresAt = new Date(createdAt.getTime() + expiryMs);
-  const mail = new Mail(randomUUID(), playerId, title, attachments, sourceType, sourceId, createdAt, expiresAt, null);
-  const inserted = await mailboxRepository.insertMail(mail);
-  // 재시도로 인한 멱등 스킵(이미 발송된 건)까지 로그로 남기면 중복 기록이 되므로, 실제로
-  // 새로 삽입됐을 때만 남긴다.
-  if (inserted)
-    await writeAuditLog(COLLECTIONS.LOG_MAILBOX, {
-      ...actor,
-      targetPlayerId: playerId,
-      action: "send",
-      changes: { mailId: mail.mailId, title, attachments, sourceType, sourceId, ...auditExtra },
-    });
-  return inserted;
+  return new Mail(randomUUID(), playerId, title, attachments, sourceType, sourceId, createdAt, expiresAt, null);
+}
+
+/**
+ * 우편 발송 감사 로그(`log_mailbox`의 `send`)를 남긴다. 트랜잭션으로 넣은 우편은 반드시 커밋된
+ * 뒤에 호출한다 — 로그 DB는 롤백되지 않아, 먼저 남기면 보내지 않은 우편이 기록된다.
+ * @param mail 저장이 확정된 우편
+ * @param actor 행위자
+ * @param auditExtra `changes`에만 덧붙이는 정보(선택)
+ * @author trisakion
+ */
+export async function writeMailSentLog(mail: Mail, actor: Actor, auditExtra: Record<string, unknown> = {}): Promise<void> {
+  const { mailId, playerId, title, attachments, sourceType, sourceId } = mail;
+  await writeAuditLog(COLLECTIONS.LOG_MAILBOX, {
+    ...actor,
+    targetPlayerId: playerId,
+    action: "send",
+    changes: { mailId, title, attachments, sourceType, sourceId, ...auditExtra },
+  });
 }
 
 /**

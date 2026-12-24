@@ -11,8 +11,10 @@ import { simulateBattle } from "../domain/battleSimulator.js";
 import { pickWeightedCardTemplate } from "../domain/cardDrop.js";
 import type { RoundLog } from "../domain/battleSimulator.js";
 import type { MailboxRepository } from "../../mailbox/domain/mailboxRepository.js";
-import { sendMail } from "../../mailbox/application/mailboxService.js";
+import { buildMail, writeMailSentLog } from "../../mailbox/application/mailboxService.js";
+import type { Mail } from "../../mailbox/domain/mail.js";
 import { MAIL_CONTENTS } from "../../mailbox/domain/mailContent.js";
+import { mongoClient } from "../../../infra/mongo.js";
 import { config } from "../../../config/env.js";
 import { playerActor, writeAuditLog } from "../../../shared-kernel/auditLog.js";
 import { COLLECTIONS } from "../../../shared-kernel/collectionNames.js";
@@ -59,7 +61,9 @@ export interface ClearStageResult {
 
 /**
  * 스테이지에 출전 스쿼드로 도전한다(GAME_DESIGN.md 6절 개정안). 서버가 카드 스탯으로 직접
- * 전투를 시뮬레이션해 판정하며, 패배 시에는 상태 변경이 없어 저장을 생략한다.
+ * 전투를 시뮬레이션해 판정하며, 패배 시에는 상태 변경이 없어 저장을 생략한다. 승리 시 player
+ * 저장(clearedStage/EXP)과 보상 우편 insert는 트랜잭션 하나로 묶여, 우편을 못 넣으면 클리어도
+ * 저장되지 않는다.
  * @param playerId 도전하는 플레이어
  * @param stageId 도전할 스테이지 번호
  * @param squadCardIds 출전시킬 카드 ID 목록(1~config.squadMaxSize장, 보유 카드 중에서)
@@ -71,6 +75,7 @@ export interface ClearStageResult {
  *   요청으로 Redis 락을 못 잡으면 COMMON.LOCKED(연타 방지)
  * @author trisakion
  * @modified trisakion 생성 이후 수정 이력 있음(상세 날짜/내용은 소급 정리 대상 밖 — git log 참고)
+ * @modified 2026-12-24 trisakion player 저장과 보상 우편 insert를 트랜잭션으로 묶음(최초 클리어 보상 유실 방지)
  */
 export async function clearStage(
   playerId: string,
@@ -79,9 +84,9 @@ export async function clearStage(
   playerRepository: PlayerRepository,
   mailboxRepository: MailboxRepository,
 ): Promise<ClearStageResult> {
-  // 재시도 루프 밖에서 1회 생성한다. 중복 방지 1차는 저장 성공 후 onSaved 1회 발송이고,
-  // (sourceType, sourceId) 유니크 인덱스는 같은 sourceId 재발송에 대비한 안전망이다.
+  // 재시도 루프와 트랜잭션 콜백 밖에서 1회만 생성한다.
   const sourceId = randomUUID();
+  let rewardMail: Mail | undefined;
 
   const { result } = await withOptimisticRetry(
     playerId,
@@ -89,10 +94,9 @@ export async function clearStage(
     player => applyClearStage(player, stageId, squadCardIds),
     {
       shouldSave: ({ mutated }) => mutated, // 패배(상태 변경 없음)는 저장 자체를 생략
-      onSaved: async ({ result }) => {
-        if (!result.won) return;
+      persist: async (player, { result }) => {
         const content = MAIL_CONTENTS.STAGE_CLEAR;
-        await sendMail(
+        rewardMail = buildMail(
           playerId,
           content.title,
           {
@@ -102,10 +106,13 @@ export async function clearStage(
           },
           content.contentType,
           sourceId,
-          playerActor(playerId),
-          mailboxRepository,
           content.expiryMs,
         );
+        await saveWithRewardMail(player, rewardMail, playerRepository, mailboxRepository);
+      },
+      // 감사 로그는 롤백되지 않는 별도 DB라 커밋이 확정된 뒤에만 남긴다.
+      onSaved: async ({ result }) => {
+        await writeMailSentLog(rewardMail!, playerActor(playerId));
         await writeAuditLog(COLLECTIONS.LOG_BATTLE_STAGE, {
           ...playerActor(playerId),
           targetPlayerId: playerId,
@@ -132,6 +139,35 @@ export async function clearStage(
   });
 
   return result;
+}
+
+/**
+ * player 저장과 보상 우편 insert를 트랜잭션 하나로 묶는다. 콜백은 일시적 오류(쓰기 충돌 등) 시
+ * 드라이버가 여러 번 실행할 수 있어 DB 쓰기만 둔다 — 전투 계산/난수/우편 생성은 호출 전에 끝나 있다.
+ * @param player 승리 결과가 이미 반영된 플레이어
+ * @param mail 발송할 보상 우편
+ * @param playerRepository Player 영속성 포트
+ * @param mailboxRepository Mailbox 영속성 포트
+ * @throws {BusinessException} 버전 충돌이면 COMMON.CONFLICT(호출부가 트랜잭션 밖에서 재조회 후
+ *   재시도), 같은 sourceId의 우편이 이미 있으면 BATTLE_STAGE.INTERNAL_ERROR — 모두 롤백된다
+ */
+async function saveWithRewardMail(
+  player: Player,
+  mail: Mail,
+  playerRepository: PlayerRepository,
+  mailboxRepository: MailboxRepository,
+): Promise<void> {
+  const session = mongoClient.startSession();
+  try {
+    await session.withTransaction(async () => {
+      await playerRepository.save(player, session);
+      // false(중복 키)면 트랜잭션은 이미 중단된 상태다 — 정상 종료하지 않고 예외로 롤백시킨다.
+      if (!(await mailboxRepository.insertMail(mail, session)))
+        throw new BusinessException(ERROR_MAP.BATTLE_STAGE.INTERNAL_ERROR, { playerId: mail.playerId, sourceId: mail.sourceId });
+    });
+  } finally {
+    await session.endSession();
+  }
 }
 
 /**
@@ -189,7 +225,7 @@ function applyClearStage(player: Player, stageId: number, squadCardIds: string[]
   const rate = isFirstClear ? 1 : stage.farmRewardRate;
 
   // 골드/강화석은 여기서 player.economy에 직접 지급하지 않는다 — 계산만 하고, 실제 지급은
-  // save() 성공 후 호출부(clearStage)가 우편으로 발송한다.
+  // 호출부(clearStage)가 player 저장과 같은 트랜잭션으로 넣는 우편이 맡는다.
   const rewardGold = Math.round(stage.rewardGold * rate);
 
   let rewardEnhancementStone = 0;

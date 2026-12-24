@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/trisakion0500/enhance-or-bust.git",
       "provider": "github",
-      "revision": "aefa2cf5988e9face32b6543b3f07fca7cdc8c94"
+      "revision": "64b32047ba7ab75dbabac34adba12352b5e42174"
     }
   },
   "components": [
@@ -76,8 +76,8 @@
       "sources": [
         {
           "path": "src/contexts/coupon/infrastructure/couponS2sClient.ts",
-          "line": 118,
-          "end_line": 135
+          "line": 133,
+          "end_line": 150
         }
       ]
     },
@@ -128,13 +128,13 @@
         },
         {
           "path": "src/contexts/gm/application/gmService.ts",
-          "line": 207,
-          "end_line": 207
+          "line": 219,
+          "end_line": 219
         },
         {
           "path": "src/contexts/gm/application/gmService.ts",
-          "line": 695,
-          "end_line": 695
+          "line": 711,
+          "end_line": 711
         }
       ]
     },
@@ -180,8 +180,8 @@
         },
         {
           "path": "src/contexts/attendance/application/attendanceService.ts",
-          "line": 423,
-          "end_line": 424
+          "line": 426,
+          "end_line": 427
         }
       ]
     },
@@ -201,8 +201,8 @@
       "sources": [
         {
           "path": "src/contexts/mailbox/application/mailboxService.ts",
-          "line": 37,
-          "end_line": 60
+          "line": 40,
+          "end_line": 57
         },
         {
           "path": "src/contexts/mailbox/infrastructure/mongoMailboxRepository.ts",
@@ -211,8 +211,8 @@
         },
         {
           "path": "src/contexts/mailbox/infrastructure/mongoMailboxRepository.ts",
-          "line": 80,
-          "end_line": 110
+          "line": 82,
+          "end_line": 112
         }
       ]
     },
@@ -232,13 +232,13 @@
       "sources": [
         {
           "path": "src/contexts/player/infrastructure/mongoPlayerRepository.ts",
-          "line": 112,
-          "end_line": 115
+          "line": 115,
+          "end_line": 118
         },
         {
           "path": "src/shared-kernel/optimisticPlayerWrite.ts",
-          "line": 39,
-          "end_line": 39
+          "line": 45,
+          "end_line": 45
         },
         {
           "path": "src/contexts/player/application/playerService.ts",
@@ -289,8 +289,8 @@
         },
         {
           "path": "src/contexts/synthesis/application/synthesisService.ts",
-          "line": 78,
-          "end_line": 78
+          "line": 79,
+          "end_line": 79
         }
       ]
     },
@@ -315,8 +315,8 @@
         },
         {
           "path": "src/contexts/randomBox/application/randomBoxService.ts",
-          "line": 73,
-          "end_line": 73
+          "line": 74,
+          "end_line": 74
         }
       ]
     },
@@ -336,13 +336,13 @@
       "sources": [
         {
           "path": "src/contexts/battleStage/application/battleStageService.ts",
-          "line": 86,
-          "end_line": 86
+          "line": 91,
+          "end_line": 91
         },
         {
           "path": "src/contexts/battleStage/application/battleStageService.ts",
-          "line": 95,
-          "end_line": 95
+          "line": 162,
+          "end_line": 167
         }
       ]
     }
@@ -434,7 +434,7 @@
       "id": "battle-mailbox",
       "from": "battleStage",
       "to": "mailbox",
-      "label": "클리어 보상",
+      "label": "클리어 보상 트랜잭션",
       "variant": "emphasis",
       "fromSide": "bottom",
       "toSide": "bottom",
@@ -509,7 +509,8 @@
       "dot": "violet",
       "title": "우편 경유 지급",
       "items": [
-        "battleStage·attendance·coupon·gm 보상은 모두 sendMail()로 발송, (sourceType, sourceId) 유니크 인덱스로 멱등",
+        "attendance·coupon·gm 보상은 sendMail()로 발송, (sourceType, sourceId) 유니크 인덱스로 멱등 (출석 캐치업 구매는 별도 트랜잭션)",
+        "battleStage 승리는 player 저장과 보상 우편 insert를 트랜잭션 하나로 묶음",
         "수령(claimMail)은 player_mailbox+player 트랜잭션, 카드 첨부 시 인벤토리 슬롯 상한 검증",
         "우편에 담긴 랜덤박스는 수령 시점에 randomBox 뽑기 로직 호출"
       ]

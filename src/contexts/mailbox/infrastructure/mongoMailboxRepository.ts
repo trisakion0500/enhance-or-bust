@@ -54,6 +54,8 @@ export class MongoMailboxRepository implements MailboxRepository {
       return true;
     } catch (err) {
       // (sourceType, sourceId) 유니크 인덱스 중복 — 이미 발송된 건이라 무해하게 무시한다(멱등 발송).
+      // 단 트랜잭션 안(session)에서는 이 오류로 트랜잭션이 이미 중단됐으므로, 호출부가 false를 보고
+      // 예외를 던져야 한다.
       if ((err as MongoServerError).code !== 11000) throw err;
       return false;
     }
