@@ -14,9 +14,9 @@
   },
   "dependencies": {
     "express": "4.22.3",
-    "google-auth-library": "11.4.0",
+    "google-auth-library": "11.4.1",
     "log4js": "6.9.1",
-    "mongodb": "7.9.1",
+    "mongodb": "7.10.1",
     "node-cron": "4.6.0",
     "redis": "4.7.1"
   },
