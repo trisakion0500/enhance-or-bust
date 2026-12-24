@@ -297,11 +297,11 @@ TECH_STACK.md의 "캐시/조회 최적화"라는 표현을 아래로 구체화�
   스테이지 API(`POST /battle-stage/:stageId/clear` — 출전 스쿼드 vs 몬스터 라운드제
   시뮬레이션. 승리 시 EXP(출전 카드에만)와 `clearedStage`(최초 클리어 `clearedStage+1`일
   때만 갱신, 파밍 승리는 갱신 안 함)는 Player 애그리게잇에 즉시 반영하고, 골드/확률적
-  강화석(파밍 재도전 시 `farmRewardRate`만큼 축소)은 `sendMail()`로 우편 발송한다 —
-  `save()` 성공 후 `onSaved`에서 1회만 호출해 낙관적 락 재시도 중에는 발송이 반복되지
-  않고, `sourceId`는 재시도 루프 밖에서 1회 생성한다(유니크 인덱스는 2차 방어). 패배 시 상태 변경 없이 저장 생략), Mailbox
+  강화석(파밍 재도전 시 `farmRewardRate`만큼 축소)은 우편으로 발송한다 — player 저장과
+  우편 insert를 트랜잭션 하나로 묶어, 우편을 못 넣으면 클리어도 롤백된다(상세는 "MongoDB
+  데이터 모델링 / 원자성 전략" 절). `sourceId`는 재시도 루프 밖에서 1회 생성한다. 패배 시 상태 변경 없이 저장 생략), Mailbox
   도메인(`sendMail()` — (sourceType, sourceId) 유니크 인덱스로 멱등 발송, HTTP API 없이
-  다른 Use-case가 내부 호출(스테이지 클리어가 첫 실사용 사례); `POST /mailbox/:mailId/claim`
+  다른 Use-case가 내부 호출; `POST /mailbox/:mailId/claim`
   — player_mailbox+player 두 컬렉션을 세션 기반 멀티도큐먼트 트랜잭션으로 묶어 우편 상태 변경과
   Economy/Inventory 첨부물 지급을 원자적으로 처리; `GET /mailbox` — 만료되지 않은 목록
   조회; 발송 트리거(컨텐츠)별 제목/만료일은 `mailContent.ts`의 `MAIL_CONTENTS`
@@ -378,7 +378,7 @@ TECH_STACK.md의 "캐시/조회 최적화"라는 표현을 아래로 구체화�
   카드 조합 통계)도 `clearStage()`가 `withOptimisticRetry` 결과를 받은 뒤 승패 무관 매
   호출마다 직접 기록 — `log_battle_stage`(감사 로그, 승리 시에만)와 별개 목적/별개 컬렉션.
   `log_mailbox`(Mailbox 컨텍스트)까지 구현되어 대상 액션 전체가 완료됐다 —
-  `mailboxService.ts`의 `sendMail()`(다른 도메인 로그에도 `mailSourceId`로 같은 이벤트가
+  `mailboxService.ts`의 `writeMailSentLog()`(`sendMail()`과 전투 승리의 커밋 후 훅이 호출. 다른 도메인 로그에도 `mailSourceId`로 같은 이벤트가
   남지만, 각 감사 로그 컬렉션은 앞으로 자기 만료 정책으로 독립적으로 클렌징될 수 있어
   다른 컬렉션이 먼저 지워지면 상관관계 추적이 끊긴다 — 그래서 `log_mailbox` 자체에도
   발송을 남겨 발송→수령→삭제 생애주기가 이 컬렉션 하나로 항상 재구성 가능하게 한다.
@@ -670,7 +670,7 @@ TECH_STACK.md의 "캐시/조회 최적화"라는 표현을 아래로 구체화�
 
 원칙: 같이 원자적으로 바뀌어야 하는 필드는 같은 문서에 묶고, 독립적으로 바뀌는 것은 분리한다.
 
-### player 컬렉션 (단일 문서, 낙관적 락 — 트랜잭션 없음)
+### player 컬렉션 (단일 문서, 낙관적 락 — 다른 컬렉션과 묶을 때만 트랜잭션)
 
 플레이어 하나의 상태를 문서 하나에 통합. `version` 필드로 낙관적 동시성 제어
 (조건부 업데이트 실패 시 재시도).
@@ -691,17 +691,22 @@ TECH_STACK.md의 "캐시/조회 최적화"라는 표현을 아래로 구체화�
 멀티도큐먼트 트랜잭션으로 묶음. player 컬렉션과 분리되어 있으므로 이 케이스는
 트랜잭션이 필요.
 
-**발송(SendMail — 스테이지 클리어 보상, 강화 파괴 환급 등)**: player + player_mailbox
-두 컬렉션에 걸친 쓰기이지만 트랜잭션으로 묶지 않고 멱등키 방식으로 처리.
+**발송 — 전투 승리 보상**: player 저장(`clearedStage`/EXP) + player_mailbox insert를
+트랜잭션 하나로 묶음(`battleStageService.ts`의 `saveWithRewardMail()`). 우편을 못 넣으면
+클리어도 롤백된다.
 
-- player_mailbox 문서에 `sourceType` + `sourceId` 조합 유니크 인덱스로 중복 발송 차단
-  (예: `sourceType: "stage_clear"`, `sourceId`: 요청당 재시도 루프 밖에서 1회 생성한 UUID)
-- 쓰기 순서: player update 먼저 → 성공 시 player_mailbox insert. 중복 방지는 2단 —
-  1차: `sendMail()`은 저장 성공 뒤 `onSaved`에서 1회만 호출되어 낙관적 락 재시도 중엔
-  insert 자체가 반복되지 않음, 2차: 같은 `sourceId`로 다시 보내는 경로(쿠폰 재처리 배치
-  등)의 중복은 유니크 인덱스가 E11000으로 차단
-- player 컨텍스트는 원래 원칙(트랜잭션 없이 낙관적 락)을 그대로 유지 — player_mailbox
-  insert만 멱등 처리로 안전성 확보
+- 트랜잭션 콜백은 드라이버가 여러 번 실행할 수 있으므로 DB 쓰기만 둔다 — 전투 계산/난수/
+  `sourceId`/우편 생성은 콜백 밖에서 끝낸다
+- player 저장은 여기서도 `version` 조건부 업데이트. 충돌하면 롤백 후 트랜잭션 밖에서 재조회·재시도
+- 트랜잭션 안에서 `insertMail()`이 false(중복 키)면 이미 중단된 상태이므로 예외를 던져 롤백한다
+- 감사 로그는 커밋 후 `onSaved`에서 남긴다. 로그까지 같이 쓰는 `sendMail()`을 트랜잭션 안에서
+  부르지 않는다
+- `pendingRewards`(미발송 보상을 player 문서에 적어 두고 재발송) 대신 택한 이유와 재검토
+  조건은 `README.md` "전투 클리어와 보상 우편을 함께 저장하기" 참고
+
+**발송 — 그 외(`sendMail()`: 출석 자동 지급, 쿠폰, GM 지급)**: player를 함께 바꾸지 않으므로
+트랜잭션 없이 insert 한 번. `sourceType` + `sourceId` 유니크 인덱스가 같은 `sourceId` 재발송
+(쿠폰 재처리 배치 등)의 중복을 E11000으로 차단한다.
 
 ## Inventory 슬롯 상한 구현 노트
 
