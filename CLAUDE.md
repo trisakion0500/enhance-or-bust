@@ -770,19 +770,23 @@ TECH_STACK.md의 "캐시/조회 최적화"라는 표현을 아래로 구체화�
   - 콜백은 try/catch로 감싸서 이벤트 하나의 처리 실패가 스트림 전체를 죽이지 않게 함
   - connection 재연결 대비 resume token 저장 후 `resumeAfter`로 재개. 재연결 재시도는
     지수 백오프(1초→2초→4초...60초 상한, 이후 60초 간격 유지)로 재시도 폭주를 방지하고,
-    이벤트를 정상 수신하면 백오프를 리셋
+    이벤트를 정상 수신하면 백오프를 리셋. 재연결 자체나 토큰 만료 처리가 실패해도 로그를
+    남기고 다시 예약한다(서버 기동 중의 최초 실패만 그대로 던져 기동을 중단)
   - 주기적 폴링(예: 수 분 간격)으로 각 컨텐츠의 DB 버전과 메모리 캐시 버전을
     비교해 어긋나면 강제 리로드 (Change Streams가 주 채널, 폴링은 fallback)
 
 ## 테스트 전략 (확정)
 
-- E2E만 작성한다. 단위 테스트는 테스트 접속 대상 가드(`e2eGuard.test.ts`) 하나뿐 — 도메인 로직이 라우트 하나당 서비스 함수 하나로
+- E2E만 작성한다. 단위 테스트는 테스트 접속 대상 가드(`e2eGuard.test.ts`)와 마스터 데이터
+  워처 재연결(`masterDataWatcher.test.ts`) 둘뿐 — 도메인 로직이 라우트 하나당 서비스 함수 하나로
   단순해서 API 레벨 검증이 곧 로직 검증과 크게 다르지 않고, 실제로 값어치가 큰 건 라우트→
   미들웨어→서비스→DB까지 이어지는 전체 경로가 맞물려 돌아가는지다
 - Node 내장 테스트 러너(`node:test`, `node:assert/strict`)만 쓴다. Jest/Vitest/Mocha 같은
   테스트 프레임워크나 supertest 같은 HTTP 어서션 라이브러리를 추가하지 않음 — Node 22 기준
   내장 러너와 전역 `fetch`만으로 충분
-- mock이나 인메모리 DB 대역 라이브러리(mongodb-memory-server 등)를 쓰지 않고, 로컬의 실제
+- 예외로 워처 재연결 테스트만 가짜 Db와 가짜 타이머(`node:test`의 `mock`)를 쓴다 — DB 다운을
+  실제로 만들면 공용 MongoDB를 내려야 하고 재시도 간격만 1분까지 걸리기 때문
+- 그 외에는 mock이나 인메모리 DB 대역 라이브러리(mongodb-memory-server 등)를 쓰지 않고, 로컬의 실제
   Mongo/Redis에 붙는다. 단 개발 DB가 아니라 `.env.test`가 가리키는 테스트 전용 DB
   (`enhance_or_bust_e2e`/`enhance_or_bust_log_e2e`, Redis 1번 `eob_e2e:`)만 쓴다. `createServer()`(DI로 조립만 하고 `listen()`은 안 하는
   팩토리, `server.ts`)를 임시 포트로 띄워 `fetch`로 호출
