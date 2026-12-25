@@ -26,7 +26,7 @@
 
 | 항목 | 선택 | 버전/드라이버 |
 |---|---|---|
-| MongoDB | 영구 저장소(앱 DB) + 감사 로그/DAU/통계 전용 물리 분리 DB(`enhance_or_bust_log`) | 드라이버 `mongodb` 7.10.1. Change Streams/멀티도큐먼트 트랜잭션(ClaimMail)을 쓰므로 로컬도 반드시 **replica set**(단일 노드도 가능)으로 띄운다 |
+| MongoDB | 영구 저장소(앱 DB) + 감사 로그/DAU/통계 전용 물리 분리 DB(`enhance_or_bust_log`) | 드라이버 `mongodb` 7.10.1. Change Streams/멀티도큐먼트 트랜잭션(전투 승리, 우편 수령, 출석 캐치업 구매)을 쓰므로 로컬도 반드시 **replica set**(단일 노드도 가능)으로 띄운다 |
 | Redis | 세션 저장, 분산 락(플레이어 단위 짧은 TTL), 가입 보류 상태 임시 저장 | 드라이버 `redis` 4.7.1 |
 
 ## 프론트엔드

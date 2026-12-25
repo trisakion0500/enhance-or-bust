@@ -117,7 +117,7 @@ TECH_STACK.md의 "캐시/조회 최적화"라는 표현을 아래로 구체화�
   | `log_synthesis` | `gradeUpgrade` | materialCardIds, success, resultCardId?, resultTemplateId? | 구현됨 |
   | `log_synthesis` | `enhanceMaterial` | targetCardId, materialCardIds, enhancementLevel(결과) | 구현됨 |
   | `log_battle_stage` | `clear` | stageId, clearedStage(결과), rewardGold, rewardEnhancementStone, rewardCardTemplateId, mailSourceId — 승리(=저장 발생) 시에만 | 구현됨 |
-  | `log_mailbox` | `send` | mailId, title, attachments, sourceType, sourceId — 멱등 스킵(재발송 아님)은 기록 안 함 | 구현됨 |
+  | `log_mailbox` | `send` | mailId, title, attachments, sourceType, sourceId, GM 지급만 reason/approverId?/executionId? — 멱등 스킵(재발송 아님)은 기록 안 함. 캐치업 구매로 발송된 건은 mailId 없이 기록 | 구현됨 |
   | `log_mailbox` | `claim` | mailId, attachments(지급된 첨부) | 구현됨 |
   | `log_mailbox` | `delete` | mailId | 구현됨 |
   | `log_mailbox` | `cleanupBatch` | cutoff, deletedCount — 배치 요약 1건, targetPlayerId는 null(0건이면 상태 변경 없어 로그도 생략) | 구현됨 |
@@ -280,7 +280,7 @@ TECH_STACK.md의 "캐시/조회 최적화"라는 표현을 아래로 구체화�
 - 기획 문서(GAME_DESIGN.md), README, TECH_STACK.md는 완성되어 있음
 - 부트스트랩(Mongo/Redis 연결, log4js 로깅, 에러 핸들링 스켈레톤, Express 서버 골격),
   Player 애그리게잇(Inventory/Economy) + MongoPlayerRepository(낙관적 락), 마스터
-  데이터 6종 캐시/Change Stream 워처(지수 백오프 포함)/시드 스크립트, 구글 로그인
+  데이터 13종 캐시/Change Stream 워처(지수 백오프 포함)/시드 스크립트, 구글 로그인
   연동 신규가입/로그인(`GOOGLE_AUTH_FLOW`로 `id_token`/`authorization_code` 선택,
   최초 가입 시 이름/이메일/프로필 사진 저장) + Redis 세션 발급, 세션 인증 미들웨어
   (`requireAuth`), 강화 API(`POST /enhancement/:cardId`, `requireAuth` 적용 — 낙관적
@@ -304,9 +304,9 @@ TECH_STACK.md의 "캐시/조회 최적화"라는 표현을 아래로 구체화�
   다른 Use-case가 내부 호출; `POST /mailbox/:mailId/claim`
   — player_mailbox+player 두 컬렉션을 세션 기반 멀티도큐먼트 트랜잭션으로 묶어 우편 상태 변경과
   Economy/Inventory 첨부물 지급을 원자적으로 처리; `GET /mailbox` — 만료되지 않은 목록
-  조회; 발송 트리거(컨텐츠)별 제목/만료일은 `mailContent.ts`의 `MAIL_CONTENTS`
-  레지스트리로 관리 — 트리거마다 정책이 달라질 수 있어 전역 고정값 대신 컨텐츠별로
-  분리), 만료 우편 정리 배치(`node-cron`으로 매월 1일 00시(`MAILBOX_CLEANUP_CRON`)
+  조회; 스테이지 클리어 보상의 제목/만료일은 `mailContent.ts`의 `MAIL_CONTENTS`
+  레지스트리로 관리하고, 쿠폰/GM 지급/출석은 각 서비스가 제목을 정하며 만료는 공통 기본값
+  `MAIL_EXPIRY_MS`(7일)를 쓴다), 만료 우편 정리 배치(`node-cron`으로 매월 1일 00시(`MAILBOX_CLEANUP_CRON`)
   실행 — 수령 여부와 무관하게 `expiresAt`이 `MAILBOX_CLEANUP_RETENTION_MONTHS`(기본
   3개월) 이전인 우편만 삭제. 즉시/암묵적 TTL 삭제는 여전히 안 함(수령한 우편도 최근
   수개월은 데이터 가치가 있다는 원칙 유지) — 이 배치는 그 유예기간이 지난 뒤에만
@@ -365,8 +365,8 @@ TECH_STACK.md의 "캐시/조회 최적화"라는 표현을 아래로 구체화�
 - 감사 로그/DAU 중 `log_auth`(로그인/가입/로그아웃), `log_enhancement`(강화 시도),
   `log_synthesis`(등급 승급/강화 재료 합성), `log_battle_stage`(스테이지 클리어),
   그리고 `stats_daily_active_players`(DAU) 구현 — 정책 전체(대상 액션 목록)는 "감사 로그 /
-  DAU 정책" 절 참고. `writeAuditLog()`는 `authService.ts`의 `loginOrRegister()`(로그인/
-  가입, 동시 가입 레이스에서 진 요청은 자신이 만든 시작 카드가 실제로 저장되지 않았으므로
+  DAU 정책" 절 참고. `writeAuditLog()`는 `authService.ts`의 `loginOrRegister()`(기존 플레이어 로그인)와
+  `completeRegistration()`(가입, 동시 가입 레이스에서 진 요청은 자신이 만든 시작 카드가 실제로 저장되지 않았으므로
   register 대신 login으로 정정해 기록), `authRoutes.ts`의 로그아웃 핸들러,
   `enhancementService.ts`의 `enhanceCard()`, `synthesisService.ts`의
   `synthesizeGradeUpgrade()`/`synthesizeEnhanceMaterial()`, `battleStageService.ts`의
@@ -433,7 +433,7 @@ TECH_STACK.md의 "캐시/조회 최적화"라는 표현을 아래로 구체화�
   삭제했다(gm_platform 쪽엔 하드삭제가 없어 `status=0`으로 중지 처리) — 지급은 이후
   `POST /gm/grant-mail`로 다시 도입했고(아래 별도 bullet), 차감(회수)은 여전히 없다.
   이어서 시드데이터
-  (마스터데이터) 6개 컬렉션 조회도 추가했다 — `master_data_meta`를 매 요청 새로 조회하지
+  (마스터데이터) 조회도 추가했다(처음엔 6개 컬렉션, 지금은 출석부 3종과 랜덤박스 4종까지 13종 전부) — `master_data_meta`를 매 요청 새로 조회하지
   않고 서버가 이미 적재해둔 `masterDataCache` 싱글톤을 그대로 읽어 반환한다(DB 재조회
   없음). 컬렉션마다 행 모양이 완전히 달라(카드 원형 vs 스테이지 설정 등) gm_platform의
   그리드 컬럼 스키마(`api_response`)가 API 하나당 하나로 고정되는 구조와 맞지 않아, 파라미터
@@ -441,7 +441,8 @@ TECH_STACK.md의 "캐시/조회 최적화"라는 표현을 아래로 구체화�
   `get-player-cards`와 동일한 결정 방식): `POST /gm/get-card-templates`,
   `POST /gm/get-grade-configs`, `POST /gm/get-enhancement-rules`,
   `POST /gm/get-synthesis-rules`, `POST /gm/get-stage-configs`,
-  `POST /gm/get-stage-card-drops` — 전부 요청 파라미터 없이 컬렉션 전체를 반환한다. **1차는
+  `POST /gm/get-stage-card-drops` — 전부 요청 파라미터 없이 컬렉션 전체를 반환한다(이후 추가한
+  7종을 포함한 전체 목록은 `docs/17_GM_API.md`. 출석 보상/캐치업 가격 조회만 선택 파라미터 `defId`를 받는다). **1차는
   조회만 지원했고, 저장 API는 이후 컬렉션별로 모두 추가했다(아래)** — 플레이어 개인 재화와 달리 마스터데이터는 잘못
   저장되면 게임 전체 밸런스에 영향을 줘서, 저장 기능은 컬렉션별 값 검증(확률 0~1, 음수 불가
   등) 설계를 먼저 한 뒤 별도로 추가하기로 함. 카드 원형(`master_card_templates`)은 이
@@ -505,11 +506,12 @@ TECH_STACK.md의 "캐시/조회 최적화"라는 표현을 아래로 구체화�
   `_rewards`/`_catchup_prices`)은 예외 — 애초에 gm_platform이 운영 중 실시간으로 쓰도록
   설계된 컬렉션이라 값 검증 규칙이 처음부터 확정돼 있었고, 아래 문단에서 저장 API를 실제로
   구현했다. 이어서 유저고유번호(playerId)별 감사 로그
-  조회도 추가했다 — 감사 로그 5종(`log_auth`/`log_enhancement`/`log_synthesis`/
-  `log_battle_stage`/`log_mailbox`, "감사 로그 / DAU 정책" 절 참고)을 컬렉션당 엔드포인트로
+  조회도 추가했다 — 감사 로그 6종(`log_auth`/`log_enhancement`/`log_synthesis`/
+  `log_battle_stage`/`log_mailbox`/`log_attendance`, "감사 로그 / DAU 정책" 절 참고)을 컬렉션당 엔드포인트로
   분리한 것도 시드데이터와 동일한 이유(컬렉션마다 `changes` 필드 모양이 달라 그리드 컬럼
   스키마가 API 하나로 안 맞음): `POST /gm/get-auth-logs`, `/gm/get-enhancement-logs`,
-  `/gm/get-synthesis-logs`, `/gm/get-battle-stage-logs`, `/gm/get-mailbox-logs`. `playerId`는
+  `/gm/get-synthesis-logs`, `/gm/get-battle-stage-logs`, `/gm/get-mailbox-logs`,
+  `/gm/get-attendance-logs`. `playerId`는
   **필수**이며, 조회 전에 `playerRepository.findById()`로 플레이어 존재를 먼저 확인해
   `GM.NOT_FOUND`로 구분한다 — playerId 오타를 "로그가 원래 없음"으로 착각하지 않도록 하기
   위함. `fromDate`/`toDate`(ISO 8601, 둘 다 선택)로 기간을 좁힐 수 있고, 지정하지 않으면
@@ -585,9 +587,11 @@ TECH_STACK.md의 "캐시/조회 최적화"라는 표현을 아래로 구체화�
   기본적으로 무기한 큐잉 대기했고(node-redis 기본 동작), MongoDB도 드라이버 기본
   `serverSelectionTimeoutMS`(30초)만큼 요청 하나가 걸려있었다. 이제 두 클라이언트 다 "다운 판정"
   개념을 도입했다(`src/infra/redis.ts`의 `isRedisHealthy()`/`src/infra/mongo.ts`의
-  `isMongoHealthy()`) — 연결이 끊긴 뒤 12초(VM 재부팅처럼 오래 걸리는 다운과 수 초짜리 네트워크
-  순단 사이의 절충값)를 넘기면 다운으로 판정하고, 그 안에 복구되면 순단을 버틴 것으로 보고 그대로
-  처리를 이어간다. `src/shared-kernel/dbHealthGate.ts` 미들웨어가 이 판정을 보고 다운 중엔 라우트
+  `isMongoHealthy()`). 판정 기준은 서로 다르다 — Redis는 연결이 끊긴 뒤 12초(VM 재부팅처럼 오래
+  걸리는 다운과 수 초짜리 네트워크 순단 사이의 절충값)를 넘기면 다운으로 판정하고, 그 안에
+  복구되면 순단을 버틴 것으로 보고 그대로 처리를 이어간다. MongoDB는 유예 없이 드라이버
+  하트비트가 한 번 실패하면 바로 다운으로 판정하고, 다음 하트비트가 성공하면 해제한다
+  (`serverSelectionTimeoutMS`를 줄인 12초는 이 판정이 아니라 명령 하나가 기다리는 상한이다). `src/shared-kernel/dbHealthGate.ts` 미들웨어가 이 판정을 보고 다운 중엔 라우트
   핸들러까지 보내지 않고 즉시 503(`COMMON.SERVICE_UNAVAILABLE`, 신규 에러코드 1004)으로 거부한다
   (circuit breaker) — 다운 중 들어오는 모든 신규 요청이 개별적으로 타임아웃을 기다리며 자원을
   붙들고 있는 것을 막기 위함. Redis 쪽은 재연결 전략(`reconnectStrategy`)이 절대 포기하지 않고
@@ -616,9 +620,8 @@ TECH_STACK.md의 "캐시/조회 최적화"라는 표현을 아래로 구체화�
   카드 1종, 그 일차 행만 통째로 교체하고 전부 비우면 그 일차 보상 삭제), 캐치업 가격은 회차 단위
   (`purchaseIndex` + `price`, 없으면 생성/있으면 가격만 수정). `id`(내부 PK) 유무로 정의의
   신규/수정을 구분하고(defId는 수정 중 바뀔 수 있어 식별자로 못 씀), 이미 시작된 출석부는 3종 모두
-  거부(DEF_LOCKED), defId 중복(DEF_DUPLICATE), GENERAL 기간 겹침(DEF_OVERLAP — 문서는 "현재 활성
-  def와만 비교"라 썼지만 구현은 모든 GENERAL def와 비교하는 쪽으로 단순화, 취지는 동일하게
-  만족)은 1단계에서 검증한다. 2·3단계는 저장하는 `day`/`purchaseIndex`가 그 출석부의
+  거부(DEF_LOCKED), defId 중복(DEF_DUPLICATE), GENERAL 기간 겹침(DEF_OVERLAP — 현재 활성
+  def만이 아니라 등록된 모든 GENERAL def와 비교)은 1단계에서 검증한다. 2·3단계는 저장하는 `day`/`purchaseIndex`가 그 출석부의
   `durationDays`/`catchupMaxCount` 범위 안인지(DEF_MISMATCH), 수량·가격이 0 이상 정수이고 카드
   원형이 마스터에 있는지(VALIDATION_FAILED)를 본다(에러코드 12006~12009, 이미 예약돼 있던 코드를
   처음으로 실사용). 하루/한 회차씩 저장하는 구조라 "보상 최대 day = durationDays", "캐치업 행 개수 =
@@ -682,8 +685,8 @@ TECH_STACK.md의 "캐시/조회 최적화"라는 표현을 아래로 구체화�
   추가 후 도입
 - **Economy**: 골드/강화석/다이아 필드. 강화/합성 시 재화 차감이 카드 상태 변경과
   항상 같이 일어나므로 Inventory와 같은 문서에 통합
-- **Battle-Stage**: `clearedStage` 필드만 저장. 판정(카드 스탯 합산 vs 필요 전투력
-  비교) 자체는 저장 없는 순수 계산 로직
+- **Battle-Stage**: `clearedStage` 필드만 저장. 판정(출전 스쿼드 vs 몬스터 라운드제
+  시뮬레이션) 자체는 저장 없는 계산 로직
 
 ### player_mailbox 컬렉션 (별도 컬렉션)
 
@@ -703,6 +706,11 @@ TECH_STACK.md의 "캐시/조회 최적화"라는 표현을 아래로 구체화�
   부르지 않는다
 - `pendingRewards`(미발송 보상을 player 문서에 적어 두고 재발송) 대신 택한 이유와 재검토
   조건은 `README.md` "전투 클리어와 보상 우편을 함께 저장하기" 참고
+
+**발송 — 출석 캐치업 구매**: 골드 차감(player) + player_mailbox insert + 출석 처리
+(player_attendance)를 트랜잭션 하나로 묶음(`attendanceService.ts`의 `purchaseCatchup()`). player
+쓰기는 `version` 조건 대신 `economy.gold >= 가격` 조건부 `$inc`를 쓰고, 이미 지급된 날짜라 우편
+insert가 false면 예외를 던져 골드 차감까지 롤백한다.
 
 **발송 — 그 외(`sendMail()`: 출석 자동 지급, 쿠폰, GM 지급)**: player를 함께 바꾸지 않으므로
 트랜잭션 없이 insert 한 번. `sourceType` + `sourceId` 유니크 인덱스가 같은 `sourceId` 재발송
@@ -761,10 +769,10 @@ TECH_STACK.md의 "캐시/조회 최적화"라는 표현을 아래로 구체화�
 - 리로드는 MongoDB Change Streams로 처리. 컬렉션마다 워처를 두지 않고 DB 레벨
   Change Stream 워처 1개로 전체 감시 → `event.ns.coll`로 컨텐츠 구분 후 해당
   리로드 핸들러만 실행
-- 각 컨텐츠(컬렉션) 문서는 자체 `version` 필드를 독립적으로 가짐. 여러 컨텐츠의
-  버전을 하나의 합성 버전 문자열로 합치지 않음 (결합도만 높아지고 실익 없음)
-  - DB 버전 저장 위치는 별도 `master_data_meta` 컬렉션(`{content, version}` 1문서씩,
-    쓰기 시 `$inc`). resume token은 `system_change_stream_state` 컬렉션(단일 문서)에 저장
+- 버전은 컨텐츠(컬렉션)마다 독립적으로 관리함. 여러 컨텐츠의 버전을 하나의 합성 버전
+  문자열로 합치지 않음 (결합도만 높아지고 실익 없음)
+  - DB 버전은 별도 `master_data_meta` 컬렉션(`{content, version}` 1문서씩, 쓰기 시 `$inc`)에만
+    둔다. `master_*` 문서 자체에는 `version` 필드가 없다. resume token은 `system_change_stream_state` 컬렉션(단일 문서)에 저장
 - 안전망: Change Stream은 at-most-once push이며 콜백 처리 오류나 connection 끊김
   시 이벤트를 놓칠 수 있음
   - 콜백은 try/catch로 감싸서 이벤트 하나의 처리 실패가 스트림 전체를 죽이지 않게 함

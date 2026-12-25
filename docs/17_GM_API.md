@@ -126,6 +126,10 @@ itemId/quantity와 짝이 안 맞음, itemId가 마스터데이터에 없음, �
 대부분 요청 body 없음(빈 객체 전송)이지만, 출석 날짜별 보상/캐치업 가격 2종은 선택
 파라미터 `defId`로 특정 출석부만 좁혀 조회할 수 있다(생략하면 전체 반환).
 
+`get-stage-card-drops`를 뺀 모든 조회 응답의 행에는 MongoDB 문서의 `_id`도 함께 담긴다. 아래 표에는
+호출에 쓰이는 출석부 정의의 `_id`만 적었다(`save-attendance-def`의 `id`). 저장 API의 응답에는 출석부
+3종만 `_id`가 있다.
+
 | 엔드포인트 | 대상 컬렉션 | 요청 body | 응답 `data` 행 형태 |
 |---|---|---|---|
 | `POST /gm/get-card-templates` | `master_card_templates` | 없음 | `{ templateId, grade, baseAttack, baseHp, element }` |

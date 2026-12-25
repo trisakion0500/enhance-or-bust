@@ -61,7 +61,7 @@ MongoDB의 낙관적 락/트랜잭션/Change Streams를 실전처럼 써볼 핑�
   쓰는 쪽이다. 그래서 Repository도 하나로 둔다.
 - **우편(Mailbox) 경유 멱등 지급** — 우편 발송은 `(sourceType, sourceId)` 유니크 인덱스를
   멱등키로 써서 재시도해도 같은 보상이 두 번 발송되지 않는다. player와 우편이 반드시 함께
-  바뀌어야 하는 전투 승리·우편 수령은 트랜잭션으로 묶는다.
+  바뀌어야 하는 전투 승리·우편 수령·출석 캐치업 구매는 트랜잭션으로 묶는다.
 
 ## 기술적 도전과 해결
 
@@ -250,7 +250,7 @@ enhanceOrBust/
 │   ├── shared-kernel/   # 공용 헬퍼(에러맵, 낙관적 락 재시도, Redis 락, 감사 로그, 마스터데이터 캐시 등)
 │   ├── infra/           # Mongo/Redis/log4js 연결
 │   ├── config/          # 환경변수 로딩
-│   └── scripts/         # 마스터 데이터 시드
+│   └── scripts/         # 마스터 데이터 시드, 테스트 DB 리셋
 ├── public/              # 프론트엔드(바닐라 JS, 빌드 스텝 없음)
 ├── config/log4js.json   # 로깅 설정(재빌드 없이 파일만 수정하면 반영)
 └── docs/                # 설계 문서(위 목록)
@@ -267,8 +267,8 @@ npm run seed            # 마스터 데이터 시드
 npm run dev              # http://localhost:3999
 ```
 
-MongoDB는 반드시 **replica set**으로 띄워야 한다(Change Streams/우편 수령 트랜잭션
-전제). 상세 절차는 [`docs/03_DEV_SETUP.md`](docs/03_DEV_SETUP.md).
+MongoDB는 반드시 **replica set**으로 띄워야 한다(Change Streams와 전투 승리·우편
+수령·출석 캐치업 구매 트랜잭션 전제). 상세 절차는 [`docs/03_DEV_SETUP.md`](docs/03_DEV_SETUP.md).
 
 | 명령 | 설명 |
 |---|---|

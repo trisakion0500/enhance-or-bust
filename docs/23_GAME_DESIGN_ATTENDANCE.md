@@ -32,8 +32,8 @@ defId를 반복 재발급"하는 것이지 "새 defId를 여는" 기능이 아�
 
 - gm_platform 등록 규칙: `enrollableStart`가 이미 지나 발급이 시작된 def는
   **수정 불가**(읽기 전용), 변경이 필요하면 새 def를 append-only로 추가한다.
-- GENERAL 라인은 신규 def 등록 시 `enrollableStart`가 현재 활성 GENERAL def의
-  `enrollableEnd` 이후여야 한다(겹침 방지 검증).
+- GENERAL def를 저장할 때는 현재 활성 def뿐 아니라 등록된 모든 GENERAL def와 기간이 겹치지
+  않아야 한다(수정이면 자기 자신은 제외. 한쪽의 종료 시각과 다른 쪽의 시작 시각이 같은 것은 허용).
 - EVENT는 재오픈 개념이 없으므로 defId 중복 등록 방지 검증만 하면 된다.
 
 ## 데이터 구조 (정책 레벨 — 실제 필드 타입/인덱스는 구현 시 확정)
@@ -181,8 +181,9 @@ defId로 지금까지 발급된 횟수, 최초 발급=1, 리셋마다 +1), 캐�
   flat row로 별도 컬렉션에 명시 등록(`defId` + `purchaseIndex`당 가격 하나).
 - `master_attendance_defs.catchupMaxCount`와 가격 row 개수는 일치하는 게 정상이다 —
   gm_platform은 회차 1건씩 저장하므로 저장 시점엔 `purchaseIndex`가 1~`catchupMaxCount` 범위인지만
-  검증하고(범위 밖이면 거부) 개수 일치는 강제하지 못한다. 그래서 발급 로직에서도 방어적으로
-  `min(catchupMaxCount, 실제 row 개수)` 처리를 권장.
+  검증하고(범위 밖이면 거부) 개수 일치는 강제하지 못한다. 발급/구매 로직도 이를 보정하지 않는다 — 다음 회차의 가격 row가
+  없으면 조회의 `nextPrice`는 `null`이고 구매는 12999로 실패한다. 그래서 시작 전에 운영자가
+  조회 그리드로 가격이 모두 있는지 확인해야 한다.
 - GENERAL 로테이션/EVENT 종료로 새 인스턴스가 발급되면 구매 횟수도 자동 리셋(인스턴스
   필드이므로).
 
@@ -339,8 +340,8 @@ GENERAL/EVENT 별도 탭. EVENT 다건 진행 시 정렬은 `endDate` 오름차�
 
 ## gm_platform 관리 규칙 요약
 
-- GENERAL: 신규 def 등록 시 `enrollableStart > 현재 활성 GENERAL def.enrollableEnd`
-  검증
+- GENERAL: 저장 시 등록된 모든 GENERAL def와 `enrollableStart`~`enrollableEnd` 기간이 겹치지
+  않는지 검증(수정이면 자기 자신은 제외)
 - EVENT: defId 중복 등록 방지만 검증
 - 이미 `enrollableStart`가 지난 def는 수정 불가(읽기 전용), 변경은 append-only
   신규 등록으로만
