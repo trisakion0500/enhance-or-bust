@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/trisakion0500/enhance-or-bust.git",
       "provider": "github",
-      "revision": "9bc92003a291eed6feb66dd4c0157575c45eb8de"
+      "revision": "cccd23feed2e8efe6d48a91bf4d59594a4c253c3"
     }
   },
   "participants": [
@@ -34,8 +34,8 @@
       "sources": [
         {
           "path": "src/contexts/gm/routes/gmRoutes.ts",
-          "line": 631,
-          "end_line": 742
+          "line": 653,
+          "end_line": 764
         },
         {
           "path": "src/shared-kernel/masterData/masterDataVersion.ts",
@@ -43,9 +43,9 @@
           "end_line": 15
         },
         {
-          "path": "src/scripts/seedMasterData.ts",
-          "line": 32,
-          "end_line": 32
+          "path": "src/scripts/applyMasterDataSeed.ts",
+          "line": 35,
+          "end_line": 35
         }
       ]
     },
@@ -57,8 +57,8 @@
       "sources": [
         {
           "path": "src/shared-kernel/masterData/masterDataWatcher.ts",
-          "line": 36,
-          "end_line": 43
+          "line": 39,
+          "end_line": 47
         }
       ]
     },
@@ -70,8 +70,13 @@
       "sources": [
         {
           "path": "src/shared-kernel/masterData/masterDataWatcher.ts",
-          "line": 54,
-          "end_line": 91
+          "line": 60,
+          "end_line": 101
+        },
+        {
+          "path": "src/shared-kernel/masterData/masterDataWatcher.ts",
+          "line": 110,
+          "end_line": 122
         }
       ]
     },
@@ -101,13 +106,13 @@
       "sources": [
         {
           "path": "src/shared-kernel/masterData/masterDataWatcher.ts",
-          "line": 109,
-          "end_line": 111
+          "line": 140,
+          "end_line": 142
         },
         {
           "path": "src/shared-kernel/masterData/masterDataWatcher.ts",
-          "line": 125,
-          "end_line": 135
+          "line": 156,
+          "end_line": 167
         },
         {
           "path": "src/config/env.ts",
@@ -124,18 +129,18 @@
       "label": "정상 — 저장 → 이벤트 → 리로드 → resume token 저장"
     },
     {
-      "from": 376,
-      "to": 432,
+      "from": 402,
+      "to": 458,
       "label": "콜백 실패"
     },
     {
-      "from": 440,
-      "to": 656,
+      "from": 492,
+      "to": 708,
       "label": "스트림 끊김 — 지수 백오프 재연결"
     },
     {
-      "from": 664,
-      "to": 848,
+      "from": 742,
+      "to": 926,
       "label": "폴링 — 놓친 이벤트 보정"
     }
   ],
@@ -197,7 +202,7 @@
       "id": "w-fail",
       "from": "cache",
       "to": "watcher",
-      "y": 408,
+      "y": 434,
       "label": "reload 실패 → catch · 로그, 다음 이벤트 계속",
       "variant": "return"
     },
@@ -205,29 +210,29 @@
       "id": "d-error",
       "from": "mongo",
       "to": "watcher",
-      "y": 456,
+      "y": 508,
       "label": "스트림 오류 (연결 끊김 등)",
       "variant": "dashed"
-    },
-    {
-      "id": "d-drop",
-      "from": "watcher",
-      "to": "mongo",
-      "y": 488,
-      "label": "NonResumable이면 토큰 삭제"
     },
     {
       "id": "d-loadall",
       "from": "watcher",
       "to": "cache",
-      "y": 520,
-      "label": "└ loadAll() 13개 전체 재적재"
+      "y": 540,
+      "label": "NonResumable이면 loadAll() 전체 재적재"
+    },
+    {
+      "id": "d-drop",
+      "from": "watcher",
+      "to": "mongo",
+      "y": 572,
+      "label": "└ 재적재가 끝나면 토큰 삭제"
     },
     {
       "id": "d-rewatch",
       "from": "watcher",
       "to": "mongo",
-      "y": 552,
+      "y": 604,
       "label": "1초 → 2초 → … 60초 후 watch(resumeAfter)",
       "variant": "emphasis"
     },
@@ -235,7 +240,7 @@
       "id": "d-again",
       "from": "mongo",
       "to": "watcher",
-      "y": 584,
+      "y": 636,
       "label": "실패하면 간격 2배로 다시 예약",
       "variant": "return"
     },
@@ -243,7 +248,7 @@
       "id": "d-ok",
       "from": "mongo",
       "to": "watcher",
-      "y": 616,
+      "y": 668,
       "label": "이벤트 수신 → 백오프 리셋",
       "variant": "return"
     },
@@ -251,14 +256,14 @@
       "id": "p-meta",
       "from": "poller",
       "to": "mongo",
-      "y": 676,
+      "y": 754,
       "label": "5분마다 master_data_meta 조회"
     },
     {
       "id": "p-meta-r",
       "from": "mongo",
       "to": "poller",
-      "y": 708,
+      "y": 786,
       "label": "content별 DB version",
       "variant": "return"
     },
@@ -266,14 +271,14 @@
       "id": "p-get",
       "from": "poller",
       "to": "cache",
-      "y": 740,
+      "y": 818,
       "label": "getVersions()"
     },
     {
       "id": "p-get-r",
       "from": "cache",
       "to": "poller",
-      "y": 772,
+      "y": 850,
       "label": "캐시 version",
       "variant": "return"
     },
@@ -281,7 +286,7 @@
       "id": "p-reload",
       "from": "poller",
       "to": "cache",
-      "y": 804,
+      "y": 882,
       "label": "다르면 reload(content)",
       "variant": "emphasis"
     },
@@ -289,7 +294,7 @@
       "id": "p-find",
       "from": "cache",
       "to": "mongo",
-      "y": 836,
+      "y": 914,
       "label": "컬렉션 전체 find + meta version"
     }
   ],
@@ -298,7 +303,7 @@
       "dot": "emerald",
       "title": "수치 (코드 기준)",
       "items": [
-        "재연결 백오프 1초에서 2배씩, 60초 상한 (masterDataWatcher.ts:87)",
+        "재연결 백오프 1초에서 2배씩, 60초 상한 (masterDataWatcher.ts:112)",
         "폴링 주기 기본 5분 — MASTER_DATA_POLL_INTERVAL_MS (env.ts:20)",
         "감시 대상 13개 master_* 컬렉션 — DB 레벨 워처 1개, ns.coll로 구분 (masterDataContent.ts:32)"
       ]
@@ -307,8 +312,8 @@
       "dot": "amber",
       "title": "resume token의 실제 동작",
       "items": [
-        "끊김 시점이 아니라 이벤트를 처리할 때마다 저장하고, 재연결 때 그 토큰으로 resumeAfter (masterDataWatcher.ts:41, 68)",
-        "토큰이 oplog 범위를 벗어나면(NonResumable) 토큰을 지우고 캐시를 전체 재적재",
+        "끊김 시점이 아니라 이벤트를 처리할 때마다 저장하고, 재연결 때 그 토큰으로 resumeAfter (masterDataWatcher.ts:45, 74)",
+        "토큰이 oplog 범위를 벗어나면(NonResumable) 캐시를 전체 재적재한 뒤 토큰을 지움 — 도중에 실패하면 토큰이 남아 다음 재연결 때 다시 처리",
         "reload가 실패한 이벤트는 토큰이 갱신되지 않지만 스트림은 계속 — 놓친 변경은 폴링이 보정"
       ]
     },
