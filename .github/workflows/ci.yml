@@ -44,7 +44,7 @@ jobs:
       - name: 빌드(타입 검사 포함)
         run: npm run build
 
-      # 트랜잭션(우편 수령)과 Change Stream(마스터 데이터 리로드) 때문에 레플리카셋이 필수다.
+      # 트랜잭션(전투 승리, 우편 수령, 출석 캐치업 구매)과 Change Stream(마스터 데이터 리로드) 때문에 레플리카셋이 필수다.
       # 인증과 레플리카셋을 같이 켜려면 keyFile이 필요해 service container 대신 직접 띄운다.
       - name: MongoDB 7.0 기동 (단일 노드 레플리카셋 rs0, 인증)
         run: |

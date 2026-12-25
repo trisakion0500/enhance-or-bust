@@ -30,12 +30,13 @@
 TECH_STACK.md의 "캐시/조회 최적화"라는 표현을 아래로 구체화한다.
 
 - 세션/인증 토큰 관리
+- 가입 보류 상태 — 닉네임 입력 전의 소셜 프로필을 10분 TTL로 임시 저장("인증 전략" 절 참고)
 - 분산 락 — 낙관적 락 재시도 폭주 방지용 짧은 TTL 락 (예: 같은 플레이어의
-  강화/합성 연타)
+  강화/합성/전투/랜덤박스 직접 뽑기 연타)
 - 랭킹/리더보드(Sorted Set)는 현재 기획 범위 밖 — 랭킹 컨텐츠 추가 시 확장,
   지금 구현 대상 아님
 - 모든 Redis 키는 `shared-kernel/redisKeys.ts`의 빌더 함수(`redisSessionKey()`/
-  `redisLockKey()`)로만
+  `redisPlayerSessionKey()`/`redisLockKey()`/`redisPendingRegistrationKey()`)로만
   만든다 — 호출부마다 `config.redisKeyPrefix`를 직접 붙이면 새 키 추가 시 프리픽스를
   빠뜨리는 실수가 나올 수 있어 한 곳으로 모음. 새 Redis 용도가 추가되면 이 파일에 빌더
   함수를 먼저 추가하고 재사용한다
@@ -287,7 +288,7 @@ TECH_STACK.md의 "캐시/조회 최적화"라는 표현을 아래로 구체화�
   락 충돌 시 애플리케이션 레벨 재조회·재시도), 합성 API(`POST /synthesis/grade-upgrade`
   — 동일 등급 3장 소모, 80% 성공, 실패 시 소재 1장만 소모; `POST
   /synthesis/enhance-material` — 대상 카드 외 동일 원형 2장+골드 소모, 100% 성공으로
-  대상 카드 강화 단계 +1. 강화/합성/전투-스테이지 셋 다 재조회·재시도 루프가 동일해
+  대상 카드 강화 단계 +1. 강화/합성/전투-스테이지/랜덤박스 직접 뽑기 모두 재조회·재시도 루프가 동일해
   `shared-kernel/optimisticPlayerWrite.ts`의 `withOptimisticRetry()` 공용 헬퍼로 통합
   — Redis 짧은 TTL 락(`redisLock.ts`의 `withPlayerLock()`, 플레이어 단위, TTL 5초)으로
   전체를 감싸 같은 플레이어의 연타가 낙관적 락 재시도 폭주로 이어지는 것을 막는다. 락
@@ -315,7 +316,7 @@ TECH_STACK.md의 "캐시/조회 최적화"라는 표현을 아래로 구체화�
   cutoff가 실행 시각에 흔들리지 않게 함. 인스턴스 다중화 대비 중복 실행 방지는 Redis 분산락 대신
   `system_batch_runs` 컬렉션에 `{jobName}:{period}`를 `_id`로 유니크 삽입하는 방식(멱등
   발송과 동일 원리) — 서버 종료 시 `mailboxCleanupTask.stop()`으로 크론도 함께
-  정지)까지 구현됨. Redis 분산락(강화/합성/전투-스테이지 대상, 우편(Mailbox)의
+  정지)까지 구현됨. Redis 분산락(강화/합성/전투-스테이지/랜덤박스 직접 뽑기 대상, 우편(Mailbox)의
   `claimMail()`은 대상 아님 — `$inc` 원자 증가만 써서 애초에 재시도 루프 자체가 없어
   락이 불필요)도 위 문단에 통합해 구현됨
 - 우편 삭제(숨김) API(`DELETE /mailbox/:mailId`) 추가 — `player_mailbox` 문서에 `deletedAt`

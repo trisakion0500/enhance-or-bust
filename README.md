@@ -178,7 +178,7 @@ graph LR
 | 캐시 | Redis(세션, 분산 락, 가입 보류 상태) |
 | 프론트엔드 | 바닐라 JavaScript(빌드 스텝 없음) |
 | 아키텍처 | DDD, 8개 바운디드 컨텍스트 |
-| 테스트 | Node 내장 테스트 러너(`node:test`)로 e2e만 |
+| 테스트 | Node 내장 테스트 러너(`node:test`)로 e2e 위주, 단위 테스트는 접속 대상 가드·워처 재연결 2개 파일 |
 
 세부 버전과 환경변수는 [`docs/02_TECH_STACK.md`](docs/02_TECH_STACK.md) 참고.
 
@@ -306,7 +306,7 @@ MongoDB는 반드시 **replica set**으로 띄워야 한다(Change Streams와 �
 - [x] Mailbox 도메인(SendMail 멱등 발송, ClaimMail 트랜잭션 수령) API + e2e 테스트
 - [x] 스테이지 클리어 보상 Mailbox 경유 지급 + 확률적 카드 드랍
 - [x] 만료 우편 정리 배치(node-cron, 인스턴스 중복 실행 방지)
-- [x] Redis 분산 락(강화/합성/전투-스테이지, 플레이어 단위 짧은 TTL, fail-fast)
+- [x] Redis 분산 락(강화/합성/전투-스테이지/랜덤박스 직접 뽑기, 플레이어 단위 짧은 TTL, fail-fast)
 - [x] 인벤토리 슬롯 상한(우편 수령/랜덤박스 직접 뽑기 시점 검증)
 - [x] 프론트엔드 핵심 루프(인벤토리/강화/합성/전투/우편, SPA-lite)
 - [x] 감사 로그/DAU/전투 스테이지 승률 통계
