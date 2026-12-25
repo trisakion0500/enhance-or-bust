@@ -157,7 +157,7 @@
       "id": "api",
       "type": "backend",
       "label": "API 서버 (Express)",
-      "sublabel": "바운디드 컨텍스트 10개 · 컨텍스트 맵 참고",
+      "sublabel": "컨텍스트별 라우트·서비스 · 컨텍스트 맵 참고",
       "tag": "dbHealthGate 503",
       "pos": [
         330,
