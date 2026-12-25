@@ -254,19 +254,32 @@ export interface CardTemplateSaveRow {
 }
 
 /** 카드 원형이 삭제 후보일 때 아직 쓰이고 있는지 확인하는 참조처 목록 — 하나라도 걸리면 삭제 불가.
+ * 우편/쿠폰/출석부는 앞으로 카드를 지급할 수 있는 문서만 본다(수령·삭제·만료된 우편, 우편 발송이
+ * 끝난 쿠폰, 종료된 출석부는 제외). 참조는 기획 데이터 → 쿠폰/출석부 → 우편 → 보유 카드로 옮겨
+ * 가므로 이 순서를 지킨다 — 거꾸로 보면 검사 도중 수령된 카드를 양쪽에서 모두 놓친다.
  * @author trisakion
+ * @modified 2026-12-25 trisakion 커스텀 랜덤박스 풀/미발송 쿠폰/진행 중 출석부/미수령 우편 검사 추가
  */
 const CARD_TEMPLATE_REFERENCE_CHECKS: Array<(db: Db, templateId: string) => Promise<boolean>> = [
-  async (db, templateId) => (await db.collection(COLLECTIONS.PLAYERS).findOne({ "inventory.templateId": templateId })) !== null,
   async (db, templateId) => (await db.collection(COLLECTIONS.MASTER_STAGE_CARD_DROPS).findOne({ templateId })) !== null,
   async (db, templateId) => (await db.collection(COLLECTIONS.MASTER_ATTENDANCE_REWARDS).findOne({ cardTemplateId: templateId })) !== null,
+  async (db, templateId) => (await db.collection(COLLECTIONS.MASTER_RANDOM_BOX_CUSTOM_POOL).findOne({ templateId })) !== null,
+  async (db, templateId) =>
+    (await db.collection(COLLECTIONS.COUPON_REDEMPTIONS).findOne({ "attachments.cardTemplateIds": templateId, mailGrantedAt: null })) !== null,
+  async (db, templateId) =>
+    (await db.collection(COLLECTIONS.ATTENDANCE_INSTANCES).findOne({ "snapshot.rewards.cardTemplateId": templateId, status: "ACTIVE" })) !== null,
+  async (db, templateId) =>
+    (await db
+      .collection(COLLECTIONS.MAILBOX)
+      .findOne({ "attachments.cardTemplateIds": templateId, claimedAt: null, deletedAt: null, expiresAt: { $gt: new Date() } })) !== null,
+  async (db, templateId) => (await db.collection(COLLECTIONS.PLAYERS).findOne({ "inventory.templateId": templateId })) !== null,
 ];
 
 /**
  * 카드 원형(`master_card_templates`) 전체를 `data` 배열 기준으로 교체 저장한다
  * (`POST /gm/save-card-templates`) — payload에 있는 templateId는 추가/수정(upsert)하고,
  * 없는 기존 templateId는 삭제 후보로 본다. 삭제 후보 중 하나라도 아직 참조되는 중이면
- * (플레이어 보유 카드/스테이지 카드 드랍/출석 보상) 아무것도 쓰지 않고 즉시
+ * ({@link CARD_TEMPLATE_REFERENCE_CHECKS}) 아무것도 쓰지 않고 즉시
  * GM.REFERENCED_CANNOT_DELETE로 거부한다 — 운영자가 그 카드를 payload에서 빼지 않도록
  * 되돌리거나 참조를 먼저 정리한 뒤 재시도해야 한다.
  * @param db 메인 앱 DB 핸들

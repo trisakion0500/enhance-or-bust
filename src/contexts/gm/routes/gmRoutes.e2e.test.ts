@@ -9,6 +9,7 @@ import { connectMongoLog, mongoLogClient } from "../../../infra/mongoLog.js";
 import { connectRedis, redisClient } from "../../../infra/redis.js";
 import { COLLECTIONS } from "../../../shared-kernel/collectionNames.js";
 import { masterDataCache } from "../../../shared-kernel/masterData/masterDataCache.js";
+import { createSession, deleteSession } from "../../auth/infrastructure/sessionStore.js";
 import { Economy } from "../../player/domain/economy.js";
 import { Inventory } from "../../player/domain/inventory.js";
 import { Player } from "../../player/domain/player.js";
@@ -28,6 +29,7 @@ import { createServer } from "../../../server.js";
  * 그때는 테스트용 키를 채워 `X-API-Key` 헤더로 실어 보낸다.
  * @author trisakion
  * @modified 2026-10-01 trisakion 재화/카드 지급(POST /gm/grant-mail) 테스트 추가
+ * @modified 2026-12-25 trisakion 카드 원형 삭제 거부를 참조처별로 검증하는 테스트 추가
  */
 
 let baseUrl: string;
@@ -58,10 +60,18 @@ after(async () => {
   await db.collection(COLLECTIONS.MASTER_ATTENDANCE_CATCHUP_PRICES).deleteMany({ defId: { $in: createdDefIds } });
   await db.collection(COLLECTIONS.MASTER_CARD_TEMPLATES).deleteMany({ templateId: { $in: createdTemplateIds } });
   await db.collection(COLLECTIONS.MASTER_STAGE_CARD_DROPS).deleteMany({ templateId: { $in: createdTemplateIds } });
+  await db.collection(COLLECTIONS.MASTER_ATTENDANCE_REWARDS).deleteMany({ cardTemplateId: { $in: createdTemplateIds } });
+  await db.collection(COLLECTIONS.MASTER_RANDOM_BOX_CUSTOM_POOL).deleteMany({ templateId: { $in: createdTemplateIds } });
+  await db.collection(COLLECTIONS.MASTER_RANDOM_BOX_CUSTOM_DEF).deleteMany({ boxId: { $in: createdTemplateIds } });
+  await db.collection(COLLECTIONS.COUPON_REDEMPTIONS).deleteMany({ playerId: { $in: createdPlayerIds } });
+  await db.collection(COLLECTIONS.ATTENDANCE_INSTANCES).deleteMany({ playerId: { $in: createdPlayerIds } });
   await db.collection(COLLECTIONS.MASTER_ENHANCEMENT_RULES).deleteMany({ minTargetEnhancementLevel: { $gte: 16, $lte: 20 } });
   await db.collection(COLLECTIONS.MASTER_STAGE_CONFIGS).deleteMany({ stageId: TEST_UNREFERENCED_STAGE_ID });
   await db.collection<{ _id: string }>(COLLECTIONS.PLAYERS).deleteMany({ _id: { $in: createdPlayerIds } });
-  await mongoLogClient.db(config.mongoAppDatabaseLog).collection(COLLECTIONS.LOG_MAILBOX).deleteMany({ targetPlayerId: { $in: createdPlayerIds } });
+  const logDb = mongoLogClient.db(config.mongoAppDatabaseLog);
+  for (const collection of [COLLECTIONS.LOG_MAILBOX, COLLECTIONS.LOG_ATTENDANCE, COLLECTIONS.LOG_RANDOM_BOX])
+    await logDb.collection(collection).deleteMany({ targetPlayerId: { $in: createdPlayerIds } });
+  await logDb.collection(COLLECTIONS.STATS_DAILY_ACTIVE_PLAYERS).deleteMany({ playerId: { $in: createdPlayerIds } });
   await db.collection(COLLECTIONS.MAILBOX).deleteMany({ playerId: { $in: createdPlayerIds } });
   await new Promise(resolve => httpServer.close(resolve));
   await mongoClient.close();
@@ -417,6 +427,134 @@ test("카드 원형 저장 — 참조 중인 행을 빼면 REFERENCED_CANNOT_DEL
 
   await db.collection(COLLECTIONS.MASTER_STAGE_CARD_DROPS).deleteOne({ stageId: 999999, templateId });
 });
+
+/** 새 카드 원형 하나를 저장하고 templateId를 반환한다. */
+async function createTestTemplate() {
+  const templateId = nextTemplateId();
+  const row = { templateId, grade: "SR", element: "fire", baseAttack: 60, baseHp: 200 };
+  assert.equal((await saveCardTemplates({ data: [...(await currentCardTemplateRows()), row] })).status, 200);
+  return templateId;
+}
+
+/** 해당 원형만 뺀 전체를 저장해 삭제를 시도한다. */
+async function tryDeleteTemplate(templateId: string) {
+  return saveCardTemplates({ data: (await currentCardTemplateRows()).filter(r => r.templateId !== templateId) });
+}
+
+/** 카드 원형을 첨부한 우편 문서(기본은 미수령/미삭제/미만료). */
+function buildCardMail(playerId: string, templateId: string, override: Record<string, unknown> = {}) {
+  return {
+    _id: randomUUID(), playerId, title: "테스트 우편", attachments: { cardTemplateIds: [templateId] },
+    sourceType: "test", sourceId: randomUUID(), createdAt: new Date(), expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+    claimedAt: null, deletedAt: null, ...override,
+  };
+}
+
+/** 카드 원형을 첨부한 쿠폰 사용 기록(기본은 우편 발송 전). */
+function buildCardCoupon(playerId: string, templateId: string, override: Record<string, unknown> = {}) {
+  return {
+    _id: randomUUID(), playerId, code: "TEST", attachments: { cardTemplateIds: [templateId] },
+    reservedAt: new Date(), mailGrantedAt: null, confirmedAt: null, ...override,
+  };
+}
+
+/** 카드 원형이 보상 스냅샷에 든 출석부 인스턴스(기본은 진행 중). */
+function buildCardAttendance(playerId: string, templateId: string, override: Record<string, unknown> = {}) {
+  return {
+    _id: randomUUID(), playerId, defId: templateId, type: "EVENT", status: "ACTIVE",
+    snapshot: { durationDays: 3, catchupMaxCount: 0, rewards: [{ day: 3, itemType: "card", amount: 1, cardTemplateId: templateId }], catchupPrices: [] },
+    ...override,
+  };
+}
+
+/** 문서 하나를 넣고, 그 문서를 지우는 함수를 반환한다. */
+async function insertReference(collection: string, doc: Record<string, unknown>) {
+  const target = mongoClient.db(process.env.MONGO_APP_DATABASE).collection<Record<string, unknown>>(collection);
+  const { insertedId } = await target.insertOne(doc);
+  return () => target.deleteOne({ _id: insertedId });
+}
+
+const CARD_TEMPLATE_REFERENCES: Array<{ name: string; insert: (templateId: string) => Promise<() => Promise<unknown>> }> = [
+  {
+    name: "플레이어 보유 카드",
+    insert: async templateId => {
+      const players = mongoClient.db(process.env.MONGO_APP_DATABASE).collection<{ _id: string; inventory: unknown[] }>(COLLECTIONS.PLAYERS);
+      const _id = await createTestPlayer();
+      await players.updateOne({ _id }, { $set: { inventory: [{ cardId: randomUUID(), templateId, level: 1, exp: 0, enhancementLevel: 0 }] } });
+      return () => players.updateOne({ _id }, { $set: { inventory: [] } });
+    },
+  },
+  { name: "출석 보상", insert: templateId => insertReference(COLLECTIONS.MASTER_ATTENDANCE_REWARDS, { defId: templateId, day: 1, itemType: "card", amount: 1, cardTemplateId: templateId }) },
+  { name: "커스텀 랜덤박스 풀", insert: templateId => insertReference(COLLECTIONS.MASTER_RANDOM_BOX_CUSTOM_POOL, { boxId: templateId, templateId, weight: 1 }) },
+  { name: "미수령 우편", insert: async templateId => insertReference(COLLECTIONS.MAILBOX, buildCardMail(await createTestPlayer(), templateId)) },
+  { name: "우편 발송 전 쿠폰 기록", insert: async templateId => insertReference(COLLECTIONS.COUPON_REDEMPTIONS, buildCardCoupon(await createTestPlayer(), templateId)) },
+  { name: "진행 중 출석부 스냅샷", insert: async templateId => insertReference(COLLECTIONS.ATTENDANCE_INSTANCES, buildCardAttendance(await createTestPlayer(), templateId)) },
+];
+
+for (const { name, insert } of CARD_TEMPLATE_REFERENCES) {
+  test(`카드 원형 저장 — 참조 중이면 삭제 거부(10003), 참조가 없어지면 삭제: ${name}`, async () => {
+    const templateId = await createTestTemplate();
+    const removeReference = await insert(templateId);
+    try {
+      const { status, json } = await tryDeleteTemplate(templateId);
+      assert.equal(status, 409);
+      assert.equal(json.result, 10003);
+      assert.ok((await currentCardTemplateRows()).some(r => r.templateId === templateId));
+    } finally {
+      await removeReference();
+    }
+    assert.equal((await tryDeleteTemplate(templateId)).status, 200);
+    assert.ok(!(await currentCardTemplateRows()).some(r => r.templateId === templateId));
+  });
+}
+
+test("카드 원형 저장 — 더 이상 카드를 지급하지 않는 우편/쿠폰/출석부 기록은 삭제를 막지 않는다", async () => {
+  const templateId = await createTestTemplate();
+  const playerId = await createTestPlayer();
+  const past = new Date(Date.now() - 60 * 60 * 1000);
+  await insertReference(COLLECTIONS.MAILBOX, buildCardMail(playerId, templateId, { claimedAt: past }));
+  await insertReference(COLLECTIONS.MAILBOX, buildCardMail(playerId, templateId, { deletedAt: past }));
+  await insertReference(COLLECTIONS.MAILBOX, buildCardMail(playerId, templateId, { expiresAt: past }));
+  await insertReference(COLLECTIONS.COUPON_REDEMPTIONS, buildCardCoupon(playerId, templateId, { mailGrantedAt: past }));
+  await insertReference(COLLECTIONS.ATTENDANCE_INSTANCES, buildCardAttendance(playerId, templateId, { status: "COMPLETED" }));
+
+  assert.equal((await tryDeleteTemplate(templateId)).status, 200);
+  assert.ok(!(await currentCardTemplateRows()).some(r => r.templateId === templateId));
+});
+
+// 삭제 시도 뒤 실제로 카드를 받아 본다 — 원형이 지워졌다면 GET /player/me가 500이 된다.
+for (const source of ["커스텀 랜덤박스 뽑기", "우편 수령"] as const) {
+  test(`카드 원형 삭제 시도 후 카드를 받아도 GET /player/me가 정상 응답한다: ${source}`, async () => {
+    const db = mongoClient.db(process.env.MONGO_APP_DATABASE);
+    const templateId = await createTestTemplate();
+    const playerId = await createTestPlayer();
+    let path: string;
+    if (source === "우편 수령") {
+      const mail = buildCardMail(playerId, templateId);
+      await insertReference(COLLECTIONS.MAILBOX, mail);
+      path = `/mailbox/${mail._id}/claim`;
+    } else {
+      await db.collection(COLLECTIONS.MASTER_RANDOM_BOX_CUSTOM_DEF).insertOne({ boxId: templateId, name: "테스트 상자", diamondCost: 0, isActive: true });
+      await insertReference(COLLECTIONS.MASTER_RANDOM_BOX_CUSTOM_POOL, { boxId: templateId, templateId, weight: 1 });
+      path = `/random-box/custom/${templateId}/draw`;
+    }
+
+    const deletion = await tryDeleteTemplate(templateId);
+    await masterDataCache.loadAll(db); // 서버에서는 Change Stream 워처가 하는 일
+    const token = await createSession(playerId);
+    try {
+      const Cookie = `sessionToken=${token}`;
+      assert.equal((await post(path, {}, undefined, { Cookie })).status, 200);
+      const me = await fetch(`${baseUrl}/player/me`, { headers: { Cookie } });
+      assert.equal(me.status, 200, "GET /player/me");
+      const { inventory } = (await me.json()) as { inventory: Array<{ templateId: string }> };
+      assert.deepEqual(inventory.map(card => card.templateId), [templateId]);
+      assert.equal(deletion.json.result, 10003);
+    } finally {
+      await deleteSession(token);
+    }
+  });
+}
 
 test("카드 원형 저장 — payload 내 templateId 중복이면 VALIDATION_FAILED(10000)", async () => {
   const templateId = nextTemplateId();

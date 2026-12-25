@@ -16,7 +16,7 @@
 - **핵심 기술**: Node.js 22 + Express + TypeScript · MongoDB(낙관적 락 + 멀티도큐먼트
   트랜잭션 + Change Streams) · Redis(세션/분산 락) · 바닐라 JavaScript
 - **정량 현황**: 8개 바운디드 컨텍스트, API 엔드포인트 56개(GM 연동 35개, `/health` 포함),
-  테스트 158개(CI 기준 통과 156 · 건너뜀 2 — coupon_platform 실서버가 필요한 쿠폰 테스트, 2026-12-25 기준)
+  테스트 167개(CI 기준 통과 165 · 건너뜀 2 — coupon_platform 실서버가 필요한 쿠폰 테스트, 2026-12-25 기준)
 - **기술적 강조점**: Redis 짧은 TTL 락으로 낙관적 락 재시도 폭주 방지 · `(sourceType,
   sourceId)` 유니크 인덱스 기반 우편 멱등 발송 · 마스터 데이터 Change Stream + 폴링
   이중 안전망 · 스케일아웃 대비 로그 파일 인스턴스 suffix
