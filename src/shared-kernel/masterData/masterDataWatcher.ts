@@ -30,12 +30,16 @@ let stopping = false;
  * 이벤트를 전부 각자 받는다. `system_change_stream_state`의 resumeToken을 여러 인스턴스가 동시에
  * 덮어써 경합이 나도, `reload()`가 매번 컬렉션 전체를 재조회하므로 무해하다.
  * @param db 메인 앱 DB 핸들
+ * @throws 토큰 조회나 구독 시작이 실패하면 그대로 던진다 — 서버 기동 중이면 기동 실패가 되고,
+ *   운영 중 재연결이면 {@link scheduleReconnect}가 잡아 다시 예약한다
  * @author trisakion
  * @modified trisakion 생성 이후 수정 이력 있음(상세 날짜/내용은 소급 정리 대상 밖 — git log 참고)
+ * @modified 2026-12-25 trisakion 토큰 조회를 기다리는 사이 종료되면 새 스트림을 열지 않도록 수정
  */
 export async function startMasterDataWatch(db: Db): Promise<void> {
   const stateCollection = db.collection<ChangeStreamStateDocument>(COLLECTIONS.SYSTEM_CHANGE_STREAM_STATE);
   const state = await stateCollection.findOne({ _id: "masterData" });
+  if (stopping) return;
   const pipeline = [{ $match: { "ns.coll": { $in: [...MASTER_DATA_CONTENTS] } } }];
 
   changeStream = db.watch(pipeline, state?.resumeToken ? { resumeAfter: state.resumeToken } : {});
@@ -48,8 +52,10 @@ export async function startMasterDataWatch(db: Db): Promise<void> {
  * 컬렉션 재생성 직후 resume token이 쌓인 백로그를 재생하는 경우 등) 동시 실행 중인
  * `reload()` 프로미스가 무제한으로 쌓이며 힙이 터지는 사고를 구조적으로 막는다
  * (2026-09-18 실제 OOM 크래시로 확인). `startMasterDataWatch()`가 즉시 반환해야 하므로
- * 이 함수는 그쪽에서 `void`로 백그라운드 실행한다.
+ * 이 함수는 그쪽에서 `void`로 백그라운드 실행한다. 그래서 어떤 오류도 밖으로 던지지 않는다 —
+ * 던지면 받을 곳이 없어 프로세스가 종료된다.
  * @author trisakion
+ * @modified 2026-12-25 trisakion 토큰 만료 처리(재적재/토큰 삭제)가 실패해도 재연결을 예약하도록 수정
  */
 async function consumeChangeStream(
   db: Db,
@@ -81,13 +87,38 @@ async function consumeChangeStream(
     // 표시하므로(둘 중 하나만 잡으면 재시도 루프가 영원히 실패한다), 공식 권장대로
     // hasErrorLabel()로 판단한다.
     if (err instanceof MongoError && err.hasErrorLabel("NonResumableChangeStreamError")) {
-      await stateCollection.deleteOne({ _id: "masterData" });
-      await masterDataCache.loadAll(db);
+      try {
+        // 재적재를 먼저 한다 — 도중에 실패하면 토큰이 남아 있어, 다음 재연결이 같은 만료 오류를
+        // 받고 이 처리를 처음부터 다시 한다.
+        await masterDataCache.loadAll(db);
+        await stateCollection.deleteOne({ _id: "masterData" });
+      } catch (recoveryErr) {
+        logger.error("마스터 데이터 resume token 만료 처리 실패, 재연결 후 다시 시도", recoveryErr);
+      }
     }
-    retryDelayMs = retryDelayMs === 0 ? 1000 : Math.min(retryDelayMs * 2, 60_000);
-    logger.error(`마스터 데이터 change stream ${retryDelayMs}ms 후 재연결 시도`);
-    retryTimer = setTimeout(() => void startMasterDataWatch(db), retryDelayMs);
+    scheduleReconnect(db);
   }
+}
+
+/**
+ * 지수 백오프(1초부터 2배씩, 최대 60초)로 재연결을 예약한다. 재연결 자체가 실패해도(DB가 아직
+ * 내려가 있어 토큰 조회가 실패하는 경우 등) 여기서 잡아 다시 예약하므로, DB가 오래 끊겨도
+ * 프로세스가 종료되지 않는다. 종료 중이면 예약하지 않는다.
+ * @param db 메인 앱 DB 핸들
+ * @author trisakion
+ */
+function scheduleReconnect(db: Db): void {
+  if (stopping) return;
+  retryDelayMs = retryDelayMs === 0 ? 1000 : Math.min(retryDelayMs * 2, 60_000);
+  logger.error(`마스터 데이터 change stream ${retryDelayMs}ms 후 재연결 시도`);
+  clearTimeout(retryTimer);
+  retryTimer = setTimeout(() => {
+    startMasterDataWatch(db).catch(err => {
+      if (stopping) return;
+      logger.error("마스터 데이터 change stream 재연결 실패", err);
+      scheduleReconnect(db);
+    });
+  }, retryDelayMs);
 }
 
 /** 마스터 데이터 워처를 정지한다. 서버 종료 시퀀스에서 호출한다.

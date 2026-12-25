@@ -1,12 +1,15 @@
 # 22_TEST_STRATEGY.md
 
-- **E2E만 작성한다.** 단위 테스트는 테스트 접속 대상 가드(`e2eGuard.test.ts`) 하나뿐이다 — 도메인 로직이 라우트 하나당 서비스 함수
+- **E2E만 작성한다.** 단위 테스트는 테스트 접속 대상 가드(`e2eGuard.test.ts`)와 마스터 데이터
+  워처 재연결(`masterDataWatcher.test.ts`) 둘뿐이다 — 도메인 로직이 라우트 하나당 서비스 함수
   하나로 단순해서 API 레벨 검증이 곧 로직 검증과 크게 다르지 않고, 실제로 값어치가 큰 건
   라우트→미들웨어→서비스→DB까지 이어지는 전체 경로가 맞물려 돌아가는지다.
 - **Node 내장 테스트 러너**(`node:test`, `node:assert/strict`)만 쓴다. Jest/Vitest/
   Mocha 같은 테스트 프레임워크나 supertest 같은 HTTP 어서션 라이브러리를 추가하지
   않음 — Node 22 기준 내장 러너와 전역 `fetch`만으로 충분.
-- **mock이나 인메모리 DB 대역 라이브러리**(mongodb-memory-server 등)를 쓰지 않고,
+- **예외로 워처 재연결 테스트만 가짜 Db와 가짜 타이머**(`node:test`의 `mock`)를 쓴다 — DB
+  다운을 실제로 만들면 공용 MongoDB를 내려야 하고 재시도 간격만 1분까지 걸리기 때문이다.
+- 그 외에는 **mock이나 인메모리 DB 대역 라이브러리**(mongodb-memory-server 등)를 쓰지 않고,
   로컬의 실제 Mongo/Redis에 붙는다. 단 개발 DB가 아니라 `.env.test`가 가리키는 **테스트 전용
   DB**(`enhance_or_bust_e2e`/`enhance_or_bust_log_e2e`, Redis 1번 `eob_e2e:`)만 쓴다. `createServer()`(DI로 조립만 하고
   `listen()`은 안 하는 팩토리, `server.ts`)를 임시 포트로 띄워 `fetch`로 호출한다.
