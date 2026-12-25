@@ -106,7 +106,7 @@ token/프로필과 교환해 로그인/가입 절차를 진행한다. 인증 불
 **응답**: `{ "result": 0 }` + `Set-Cookie: sessionToken=...` (httpOnly, 7일), 가입 보류
 쿠키는 삭제된다.
 
-**에러**: 9000(name이 문자열이 아님), 9004(쿠키 없음/Redis TTL 만료)
+**에러**: 9000(name이 문자열이 아님, 앞뒤 공백을 뺀 길이가 0이거나 20자 초과), 9004(쿠키 없음/Redis TTL 만료)
 
 ### `POST /auth/logout`
 

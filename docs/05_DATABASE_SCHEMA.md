@@ -31,7 +31,7 @@
 |---|---|---|
 | `_id` (`mailId`) | string (UUID) | — |
 | `playerId` | string | — |
-| `title` | string | `mailContent.ts`의 `MAIL_CONTENTS` 레지스트리 기준 |
+| `title` | string | 스테이지 클리어는 `mailContent.ts`의 `MAIL_CONTENTS` 기준, 쿠폰(`쿠폰 보상`)/GM 지급(`관리자 지급`)/출석(출석부 이름·회차·일차로 조합)은 각 서비스가 정함 |
 | `attachments.gold` / `.enhancementStone` / `.diamond` | number? | 있는 것만 채워짐 |
 | `attachments.cardTemplateIds` | string[]? | 지급할 카드 원형 ID 목록 |
 | `attachments.randomBoxes` | `{ boxType, boxId }[]`? | 랜덤박스 개봉 자격 — 수령 시점에 뽑기 판정. 현재 이 필드를 채워 발송하는 트리거는 없음 |
@@ -87,7 +87,6 @@
 | `grade` | N/R/SR/SSR |
 | `baseAttack`, `baseHp` | 기본 스탯 |
 | `element` | fire/water/grass |
-| `version` | 컨텐츠별 독립 버전 |
 
 ### `master_grade_configs`
 

@@ -5712,7 +5712,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           <h3>장애 격리</h3>
         </div>
         <ul>
-          <li>게임 DB·Redis 다운이 12초를 넘으면 dbHealthGate가 API를 503으로 차단 (/health·정적 파일은 예외)</li>
+          <li>dbHealthGate가 다운 판정 시 API를 503으로 차단 — 게임 DB는 하트비트 1회 실패 즉시, Redis는 끊긴 지 12초 초과 시 (/health·정적 파일은 예외)</li>
           <li>로그 DB는 게임 DB와 같은 MONGO_URI를 쓰지만 클라이언트·계정이 별도 — 기록 실패는 삼키고 차단 대상도 아님</li>
           <li>감사 로그는 행위자(PLAYER·SYSTEM·GM)와 대상 플레이어(targetPlayerId)를 분리 기록 — SYSTEM은 coupon_reconcile·mailbox_cleanup·attendance</li>
           <li>API·크론·워처는 src/index.ts 한 프로세스에서 실행</li>

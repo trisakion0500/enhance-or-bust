@@ -136,8 +136,8 @@ player_attendance/{instanceId}
 `master_attendance_defs`/`master_attendance_rewards`/`master_attendance_catchup_prices`/
 `master_random_box_grade_rate_def`/`master_random_box_grade_rate`/
 `master_random_box_custom_def`/`master_random_box_custom_pool` —
-컨텐츠별 별도 컬렉션. 각 문서는 독립적인 `version` 필드를 갖고, DB 버전은 `master_data_meta`
-(`{content, version}` 1문서씩)에서 관리한다. 서버는 전체를 메모리 싱글톤 캐시로
+컨텐츠별 별도 컬렉션. 버전은 문서마다 두지 않고 컨텐츠 단위로 `master_data_meta`
+(`{content, version}` 1문서씩)에서만 관리한다. 서버는 전체를 메모리 싱글톤 캐시로
 로드하고, Change Stream(주 채널) + 주기적 폴링(fallback)으로 리로드한다. 13종 모두
 `npm run seed`(`seedMasterData.ts`) 외에 gm_platform 저장 API로도 쓰인다(`17_GM_API.md`).
 

@@ -35,14 +35,25 @@
 
 ## 현재 테스트 파일
 
-`src/**/*.e2e.test.ts` 패턴에 걸리는 파일은 라우트/배치 도메인당 하나씩이다
+`src/**/*.e2e.test.ts` 패턴에 걸리는 파일은 라우트/배치 도메인당 하나씩과, 여러 라우트를
+차례로 호출해 감사 로그의 행위자를 한꺼번에 대조하는 `src/shared-kernel/auditLog.e2e.test.ts`다
 (`src/contexts/{auth,battleStage,enhancement,synthesis,player,mailbox,attendance,gm,randomBox,coupon}/**` +
 `mailboxCleanupService.e2e.test.ts`). 정확한 목록/개수는 리포지토리에서
 `find src -name "*.e2e.test.ts"`로 항상 최신 상태를 직접 확인한다 — 이 문서에 개수를
 고정해서 적지 않는 이유는 테스트가 늘어날 때마다 이 문서를 갱신해야 하는 드리프트를
 피하기 위함이다.
 
-### 쿠폰 테스트는 coupon_platform이 필요하다
+## CI에서 실행
+
+GitHub Actions(`.github/workflows/ci.yml`)가 모든 PR과 `main` push에서 `npm ci` → `npm run build`(타입
+검사 포함) → `npm test`를 실행한다.
+
+- 실행마다 인증을 켠 MongoDB 7.0(단일 노드 replica set)과 Redis 7.4를 컨테이너로 새로 띄운다.
+- `.env.test`는 `.env.test.example`을 복사해 만들고, DB 비밀번호는 실행마다 새로 생성한다. 저장소
+  secret은 쓰지 않는다(Dependabot PR은 secret을 읽을 수 없다).
+- 쿠폰 콘솔 계정을 비워 두므로 아래의 coupon_platform 실서버가 필요한 테스트는 건너뛴다.
+
+## 쿠폰 테스트는 coupon_platform이 필요하다
 
 `couponRoutes.e2e.test.ts`는 로컬에서 실행 중인 실제 coupon_platform에 붙는다. 관리 콘솔 계정을
 환경변수 `COUPON_PLATFORM_TEST_LOGIN_ID`/`COUPON_PLATFORM_TEST_PASSWORD`(SUPER_ADMIN)로
