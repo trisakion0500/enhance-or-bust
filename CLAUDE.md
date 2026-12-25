@@ -451,7 +451,8 @@ TECH_STACK.md의 "캐시/조회 최적화"라는 표현을 아래로 구체화�
   (`response_view_type=3`)로 바꿔 행 추가/수정/삭제를 지원하게 되면서 `POST
   /gm/save-card-templates`를 구현했다. `data` 배열을 컬렉션의 최종 상태로 보는 전체 교체
   방식(추가/수정은 upsert, payload에서 빠진 기존 templateId는 삭제 후보)이며, 삭제 후보가
-  하나라도 아직 참조 중이면(플레이어 보유 카드/스테이지 카드 드랍/출석 보상) 아무것도 쓰지
+  하나라도 아직 참조 중이면(플레이어 보유 카드/스테이지 카드 드랍/출석 보상/커스텀 랜덤박스 풀/미수령
+  우편/진행 중인 출석부의 보상/우편 발송 전 쿠폰 기록) 아무것도 쓰지
   않고 요청 전체를 새 에러 코드 `GM.REFERENCED_CANNOT_DELETE`(10003)로 거부한다 — 부분
   반영 시 어떤 행이 저장/스킵됐는지 gm_platform 화면에서 구분하기 어려워 전체 롤백 쪽을
   택했다. 행 검증(templateId 중복 금지, grade는 N/R/SR/SSR, element는 fire/water/grass,
