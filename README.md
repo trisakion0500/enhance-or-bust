@@ -5,6 +5,8 @@
 > 카드를 모으고 강화하다 파괴로 잃기도 하는 방치형(Idle) RPG — 확률/동시성/서버 권위
 > 원칙을 실제로 부딪혀 보기 위한 MongoDB 학습 겸 포트폴리오 프로젝트
 
+**[다이어그램 보기](https://trisakion0500.github.io/enhance-or-bust/diagrams/)** — 아키텍처, 컨텍스트 맵, 주요 처리 흐름
+
 ---
 
 ## 요약
@@ -102,7 +104,7 @@ MongoDB의 낙관적 락/트랜잭션/Change Streams를 실전처럼 써볼 핑�
   다시 검토한다.
 - **결과**: 클리어와 보상 우편이 둘 다 남거나 둘 다 남지 않는다. 단일 문서만 바꾸는
   강화/합성/랜덤박스 뽑기는 그대로 트랜잭션 없이 낙관적 락만 쓴다. 상세: [`docs/07_BATTLE_MAILBOX_SCENARIO.md`](docs/07_BATTLE_MAILBOX_SCENARIO.md),
-  [시퀀스 다이어그램](docs/diagrams/sequence-reward-mailbox.html)
+  [시퀀스 다이어그램](https://trisakion0500.github.io/enhance-or-bust/diagrams/sequence-reward-mailbox.html)
 
 ### 3. 기획 데이터 실시간 반영(무중단) — Change Streams만 믿지 않기
 
@@ -121,7 +123,7 @@ MongoDB의 낙관적 락/트랜잭션/Change Streams를 실전처럼 써볼 핑�
   fallback으로 둔다(Change Streams가 주 채널, 폴링은 유실 감지용 안전망).
 - **결과**: Change Stream이 정상일 때는 즉시 반영되고, 어떤 이유로든 이벤트를 놓쳐도
   최악의 경우 폴링 주기(기본 5분) 안에는 항상 다시 맞춰진다. 상세: [`docs/04_DATA_MODEL.md`](docs/04_DATA_MODEL.md),
-  [시퀀스 다이어그램](docs/diagrams/sequence-masterdata-hotreload.html)
+  [시퀀스 다이어그램](https://trisakion0500.github.io/enhance-or-bust/diagrams/sequence-masterdata-hotreload.html)
 
 ---
 
@@ -131,7 +133,7 @@ MongoDB의 낙관적 락/트랜잭션/Change Streams를 실전처럼 써볼 핑�
 Progression(레벨업) / Economy(재화) / Mailbox(우편) / Battle-Stage(전투 판정) /
 RandomBox(랜덤박스 뽑기). 플레이어의 Inventory·Economy·Progression과 전투 진행
 상태(clearedStage)는 player 문서 하나에 담긴 하나의 애그리게잇(Player)이다
-([컨텍스트 맵](docs/diagrams/contexts.html), 위 "핵심 아이디어" 참고). 상세는 [`docs/04_DATA_MODEL.md`](docs/04_DATA_MODEL.md).
+([컨텍스트 맵](https://trisakion0500.github.io/enhance-or-bust/diagrams/contexts.html), 위 "핵심 아이디어" 참고). 상세는 [`docs/04_DATA_MODEL.md`](docs/04_DATA_MODEL.md).
 
 ---
 
