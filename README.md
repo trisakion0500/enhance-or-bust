@@ -5,7 +5,7 @@
 > 카드를 모으고 강화하다 파괴로 잃기도 하는 방치형(Idle) RPG — 확률/동시성/서버 권위
 > 원칙을 실제로 부딪혀 보기 위한 MongoDB 학습 겸 포트폴리오 프로젝트
 
-**[다이어그램 보기](https://trisakion0500.github.io/enhance-or-bust/diagrams/)** — 서버 구조, 컨텍스트 맵, 주요 처리 흐름
+**[다이어그램 보기](https://trisakion0500.github.io/enhance-or-bust/diagrams/)** — 아키텍처, 컨텍스트 맵, 주요 처리 흐름
 
 ---
 
