@@ -9,6 +9,7 @@ import { connectMongoLog, mongoLogClient } from "../../../infra/mongoLog.js";
 import { connectRedis, redisClient } from "../../../infra/redis.js";
 import { createServer } from "../../../server.js";
 import { COLLECTIONS } from "../../../shared-kernel/collectionNames.js";
+import { masterDataCache } from "../../../shared-kernel/masterData/masterDataCache.js";
 import { createSession } from "../../auth/infrastructure/sessionStore.js";
 import { MongoMailboxRepository } from "../../mailbox/infrastructure/mongoMailboxRepository.js";
 import { Economy } from "../../player/domain/economy.js";
@@ -50,6 +51,7 @@ before(async () => {
   mailboxRepository = new MongoMailboxRepository(db);
   await connectMongoLog();
   await connectRedis();
+  await masterDataCache.loadAll(db);
   if (skip) return;
   const login = await callConsole<{ access_token: string }>("POST", "/auth/login", { login_id: loginId, password });
   accessToken = login.access_token;
@@ -163,15 +165,17 @@ test("usageId를 숫자로 바꿀 수 없으면 요청을 보내지 않고 실�
     await assert.rejects(createCouponS2sClient().confirm("ANY", "any", usageId), /coupon_code_usage_id 변환 실패/);
 });
 
-test("재처리 배치가 보정 지급한 건은 SYSTEM/coupon_reconcile로, 대상은 쿠폰을 쓴 플레이어로 남는다", async () => {
+test("재처리 배치가 보정 지급한 건은 SYSTEM/coupon_reconcile로, 대상은 쿠폰을 쓴 플레이어로 남고 없는 카드 원형도 기록된다", async () => {
   const playerId = randomUUID();
   // 숫자가 아닌 사용 기록 ID라 confirm은 요청 전에 실패한다 — 외부 서버 없이 보정 지급까지만 실행된다.
   const usageId = `e2e-${playerId}`;
   try {
-    await recordReserved(db, usageId, playerId, "E2E_RECONCILE", { gold: 10 });
+    await recordReserved(db, usageId, playerId, "E2E_RECONCILE", { gold: 10, cardTemplateIds: ["N_01", usageId] });
     const { recovered } = await reconcileUnconfirmedCoupons(createCouponS2sClient(), mailboxRepository, db);
     assert.equal(recovered, 1);
     assert.deepEqual(await couponLogActors(playerId), ["redeem SYSTEM:coupon_reconcile", "send SYSTEM:coupon_reconcile"]);
+    const log = await mongoLogClient.db(config.mongoAppDatabaseLog).collection(COLLECTIONS.LOG_COUPON).findOne({ targetPlayerId: playerId });
+    assert.deepEqual(log!.changes.missingTemplateIds, [usageId]); // 실제로 있는 N_01은 빠진다
   } finally {
     await db.collection(COLLECTIONS.MAILBOX).deleteMany({ playerId });
     await db.collection(COLLECTIONS.COUPON_REDEMPTIONS).deleteMany({ playerId });

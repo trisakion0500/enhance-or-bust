@@ -77,7 +77,7 @@
 | `log_mailbox` | `delete` | mailId | 구현됨 |
 | `log_mailbox` | `cleanupBatch` | cutoff, deletedCount — 배치 요약 1건, targetPlayerId는 null(0건이면 로그도 생략) | 구현됨 |
 | `log_mailbox` | `cleanup` | mailIds(삭제된 우편 ID 목록) — 우편이 삭제된 플레이어마다 1건, targetPlayerId는 그 수신자 | 구현됨 |
-| `log_coupon` | `redeem` | code, usageId, attachments(지급된 첨부) — 정상 플로우와 재처리 배치의 크래시 보정 지급 둘 다 이 액션으로 기록 | 구현됨 |
+| `log_coupon` | `redeem` | code, usageId, attachments(지급된 첨부), missingTemplateIds?(보상에 든 카드 중 마스터 데이터에 없는 원형 ID — 있을 때만 기록, 이 우편은 수령 시 7006으로 거부된다) — 정상 플로우와 재처리 배치의 크래시 보정 지급 둘 다 이 액션으로 기록 | 구현됨 |
 | `log_attendance` | `attend` | defId, type, day, attachments(지급된 첨부) — 로그인 시 자동 지급, 멱등 스킵은 기록 안 함 | 구현됨 |
 | `log_attendance` | `catchup_purchase` | defId, type, day, price, attachments(지급된 첨부) | 구현됨 |
 | `log_attendance` | `issue` | defId, type, startDate, endDate(최초 발급 1회만) | 구현됨 |

@@ -123,7 +123,7 @@ TECH_STACK.md의 "캐시/조회 최적화"라는 표현을 아래로 구체화�
   | `log_mailbox` | `delete` | mailId | 구현됨 |
   | `log_mailbox` | `cleanupBatch` | cutoff, deletedCount — 배치 요약 1건, targetPlayerId는 null(0건이면 상태 변경 없어 로그도 생략) | 구현됨 |
   | `log_mailbox` | `cleanup` | mailIds — 우편이 삭제된 플레이어마다 1건, targetPlayerId는 그 수신자 | 구현됨 |
-  | `log_coupon` | `redeem` | code, usageId, attachments(지급된 첨부) | 구현됨 |
+  | `log_coupon` | `redeem` | code, usageId, attachments(지급된 첨부), missingTemplateIds?(없는 카드 원형이 있을 때만) | 구현됨 |
   | `log_attendance` | `attend` | defId, type, day, attachments(지급된 첨부) | 구현됨 |
   | `log_attendance` | `catchup_purchase` | defId, type, day, price, attachments(지급된 첨부) | 구현됨 |
   | `log_attendance` | `issue` | defId, type, startDate, endDate(최초 발급 1회만) | 구현됨 |

@@ -73,6 +73,29 @@ function toMailAttachments(rewardData: unknown): MailAttachments {
 }
 
 /**
+ * @param attachments 쿠폰 보상 첨부물
+ * @returns 첨부된 카드 원형 ID 중 마스터 데이터에 없는 것(없으면 빈 배열)
+ * @author trisakion
+ */
+function findMissingTemplateIds(attachments: MailAttachments): string[] {
+  return (attachments.cardTemplateIds ?? []).filter(id => !masterDataCache.getCardTemplate(id));
+}
+
+/**
+ * `log_coupon`의 `redeem` 기록 내용을 만든다. `missingTemplateIds`는 보상에 없는 카드 원형이 있을
+ * 때만 넣는다 — 이 필드가 있는 기록만 찾으면 수령이 7006으로 거부될 쿠폰을 골라낼 수 있다.
+ * @param code 쿠폰 코드
+ * @param usageId coupon_platform의 사용 기록 ID
+ * @param attachments 우편으로 발송한 첨부물
+ * @returns 감사 로그의 `changes`
+ * @author trisakion
+ */
+function buildRedeemChanges(code: string, usageId: string, attachments: MailAttachments) {
+  const missingTemplateIds = findMissingTemplateIds(attachments);
+  return { code, usageId, attachments, ...(missingTemplateIds.length > 0 ? { missingTemplateIds } : {}) };
+}
+
+/**
  * 쿠폰 코드를 사용(redeem)한다 — coupon_platform의 S2S API(reserve/confirm)를 호출해 소모를
  * 확정하고, 응답의 `reward_data`를 우편(Mailbox)으로 지급한다(스테이지 클리어 보상과 동일하게
  * 우편 경유 — 재화/카드 지급 경로를 통일해두면 인벤토리 슬롯 상한 검증 등을 다시 만들 필요가 없다).
@@ -101,7 +124,7 @@ function toMailAttachments(rewardData: unknown): MailAttachments {
  * @throws {BusinessException} coupon_platform이 반환한 result 코드에 따라 COUPON.NOT_FOUND/
  *   ALREADY_USED/UNAVAILABLE/LIMIT_EXCEEDED, 그 외(인증/네트워크 오류 등)는 COUPON.INTERNAL_ERROR
  * @author trisakion
- * @modified 2026-12-27 trisakion 보상에 없는 카드 원형이 있으면 에러 로그 기록
+ * @modified 2026-12-27 trisakion 보상에 없는 카드 원형이 있으면 에러 로그와 log_coupon에 기록
  */
 export async function redeemCoupon(
   playerId: string,
@@ -126,7 +149,7 @@ export async function redeemCoupon(
 
   // 쿠폰은 이미 소모됐으므로 여기서 막지 않고 그대로 발송한다 — 수령은 claimMail()이 7006으로
   // 거부하고, 이 로그는 운영자가 그 전에 알아채기 위한 것이다.
-  const missingTemplateIds = (attachments.cardTemplateIds ?? []).filter(id => !masterDataCache.getCardTemplate(id));
+  const missingTemplateIds = findMissingTemplateIds(attachments);
   if (missingTemplateIds.length > 0)
     logger.error(`쿠폰 보상에 없는 카드 원형이 있음(수령 시 7006으로 거부됨): code=${code}, playerId=${playerId}, usageId=${usageId}, missingTemplateIds=${missingTemplateIds.join(",")}`);
 
@@ -135,7 +158,7 @@ export async function redeemCoupon(
   // 재시도(예: 클라이언트 더블클릭)로 인한 멱등 스킵까지 로그로 남기면 중복 기록이 되므로,
   // 실제로 새로 지급됐을 때만 남긴다(mailboxService.ts의 sendMail과 동일 기준).
   if (inserted)
-    await writeAuditLog(COLLECTIONS.LOG_COUPON, { ...playerActor(playerId), targetPlayerId: playerId, action: "redeem", changes: { code, usageId, attachments } });
+    await writeAuditLog(COLLECTIONS.LOG_COUPON, { ...playerActor(playerId), targetPlayerId: playerId, action: "redeem", changes: buildRedeemChanges(code, usageId, attachments) });
 
   if (await confirmWithRetry(couponClient, code, playerId, usageId)) await markConfirmed(db, usageId);
 
@@ -187,7 +210,7 @@ export async function reconcileUnconfirmedCoupons(
             ...SYSTEM_ACTORS.COUPON_RECONCILE,
             targetPlayerId: record.playerId,
             action: "redeem",
-            changes: { code: record.code, usageId: record._id, attachments: record.attachments },
+            changes: buildRedeemChanges(record.code, record._id, record.attachments),
           });
         }
       }
