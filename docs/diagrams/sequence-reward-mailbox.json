@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/trisakion0500/enhance-or-bust.git",
       "provider": "github",
-      "revision": "64b32047ba7ab75dbabac34adba12352b5e42174"
+      "revision": "738ce8dcf4ae00dee1bd0729cb95408deadc1f75"
     }
   },
   "participants": [
@@ -98,8 +98,8 @@
         },
         {
           "path": "src/contexts/mailbox/application/mailboxService.ts",
-          "line": 133,
-          "end_line": 137
+          "line": 134,
+          "end_line": 138
         }
       ]
     },
@@ -111,13 +111,13 @@
       "sources": [
         {
           "path": "src/contexts/mailbox/infrastructure/mongoMailboxRepository.ts",
-          "line": 51,
-          "end_line": 62
+          "line": 53,
+          "end_line": 64
         },
         {
           "path": "src/contexts/mailbox/infrastructure/mongoMailboxRepository.ts",
-          "line": 77,
-          "end_line": 146
+          "line": 79,
+          "end_line": 154
         }
       ]
     },
@@ -134,8 +134,8 @@
         },
         {
           "path": "src/contexts/mailbox/infrastructure/mongoMailboxRepository.ts",
-          "line": 47,
-          "end_line": 47
+          "line": 49,
+          "end_line": 49
         }
       ]
     }
@@ -158,7 +158,7 @@
     },
     {
       "from": 820,
-      "to": 1172,
+      "to": 1204,
       "label": "수령 — player_mailbox + player 트랜잭션"
     }
   ],
@@ -336,17 +336,25 @@
       "label": "우편 조회 — 7001 없음 · 7002 수령됨 · 7003 만료"
     },
     {
+      "id": "c-unknown",
+      "from": "mailRepo",
+      "to": "mailSvc",
+      "y": 996,
+      "label": "없는 카드 원형 → 7006, 롤백 · 미수령 유지",
+      "variant": "return"
+    },
+    {
       "id": "c-cap",
       "from": "mailRepo",
       "to": "mongo",
-      "y": 996,
+      "y": 1028,
       "label": "카드 첨부 시만: player 조회, 보유 + 신규 > 200?"
     },
     {
       "id": "c-full",
       "from": "mongo",
       "to": "mailRepo",
-      "y": 1028,
+      "y": 1060,
       "label": "초과 → INVENTORY_FULL(7004), 롤백 · 미수령 유지",
       "variant": "return"
     },
@@ -354,7 +362,7 @@
       "id": "c-grant",
       "from": "mailRepo",
       "to": "mongo",
-      "y": 1060,
+      "y": 1092,
       "label": "player $inc 재화 · version, $push 카드",
       "variant": "emphasis"
     },
@@ -362,7 +370,7 @@
       "id": "c-commit",
       "from": "mailRepo",
       "to": "mongo",
-      "y": 1092,
+      "y": 1124,
       "label": "player_mailbox claimedAt 설정 → 커밋",
       "variant": "emphasis"
     },
@@ -370,7 +378,7 @@
       "id": "c-done",
       "from": "mailSvc",
       "to": "routes",
-      "y": 1124,
+      "y": 1156,
       "label": "수령된 우편 (log_mailbox claim 기록)",
       "variant": "return"
     },
@@ -378,7 +386,7 @@
       "id": "c-200",
       "from": "routes",
       "to": "browser",
-      "y": 1156,
+      "y": 1188,
       "label": "200 수령 결과",
       "variant": "return"
     }
@@ -400,7 +408,7 @@
       "items": [
         "발송: buildMail은 첨부물 값만 검증하고 인벤토리 상한을 보지 않음 (mailboxService.ts:80-87)",
         "진입: 전투 서비스에 상한 검사 없음 — 상한 검사 코드는 우편 수령과 랜덤박스 직접 뽑기 두 곳뿐",
-        "수령: 카드가 있을 때만 상한(INVENTORY_SLOT_CAP, 기본 200) 검증, 골드·강화석만이면 그대로 지급 (mongoMailboxRepository.ts:107-113)"
+        "수령: 카드가 있을 때만 상한(INVENTORY_SLOT_CAP, 기본 200) 검증, 골드·강화석만이면 그대로 지급 (mongoMailboxRepository.ts:115-121)"
       ]
     },
     {
