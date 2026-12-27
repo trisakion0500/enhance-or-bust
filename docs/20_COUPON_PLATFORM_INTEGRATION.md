@@ -41,7 +41,9 @@ coupon_platform은 내용을 모른다 — 이 프로젝트가 스스로 스키�
 `cardTemplateIds`에는 이 서버의 카드 원형(`master_card_templates`)에 실제로 있는 ID만 적는다.
 coupon_platform은 이 값을 검증하지 못한다. 없는 ID가 들어 있으면 쿠폰은 소모되고 우편도
 발송되지만, 수령할 때 7006으로 거부되고 우편은 미수령으로 남는다(골드 등 다른 첨부물도 지급되지
-않는다). 쿠폰을 쓰는 시점에 서버가 코드/플레이어/없는 ID를 에러 로그로 남긴다.
+않는다). 쿠폰을 쓰는 시점에 서버가 코드/플레이어/없는 ID를 에러 로그로 남기고, 감사 로그
+`log_coupon`의 `changes.missingTemplateIds`에도 없는 ID를 기록한다. 문제 건은 로그 DB에서
+`db.log_coupon.find({ "changes.missingTemplateIds": { $exists: true } })`로 찾는다.
 
 복구 방법:
 
