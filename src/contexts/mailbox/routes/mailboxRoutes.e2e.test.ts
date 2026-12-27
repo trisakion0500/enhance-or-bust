@@ -243,6 +243,44 @@ test("인벤토리가 상한 바로 아래일 때 카드 1장 수령은 상한�
   }
 });
 
+// 원형 등록은 테스트용 로그 DB의 같은 이름 컬렉션에 하고 캐시만 거기서 다시 읽는다 — 메인 DB의
+// 카드 원형은 병렬로 도는 gmRoutes 테스트가 전체 교체로 저장해서, 여기서 넣으면 서로 간섭한다.
+test("없는 카드 원형이 든 쿠폰 우편은 409/7006으로 거부되고, 원형을 등록하면 수령된다", async () => {
+  const { playerId, cookie } = await createTestPlayer();
+  const missingTemplateId = `mailbox-test-${randomUUID()}`;
+  const templates = mongoLogClient.db(config.mongoAppDatabaseLog).collection(COLLECTIONS.MASTER_CARD_TEMPLATES);
+  const getMeStatus = async () => (await fetch(`${baseUrl}/player/me`, { headers: { Cookie: cookie } })).status;
+  try {
+    await sendMail(playerId, "쿠폰 보상", { gold: 50, cardTemplateIds: ["N_01", missingTemplateId] }, "coupon", randomUUID(), playerActor(playerId), mailboxRepository);
+    const { body: listBody } = await listMails(cookie);
+    const mailId = listBody.mails[0].mailId;
+
+    const rejected = await claimMail(mailId, cookie);
+    assert.deepEqual(
+      { claim: rejected.res.status, result: rejected.body.result, me: await getMeStatus() },
+      { claim: 409, result: 7006, me: 200 },
+    );
+    const before = await readPlayer(playerId);
+    assert.equal(before!.economy.gold, 1000);
+    assert.equal(before!.inventory.length, 1);
+    assert.equal((await mailboxRepository.findById(mailId))!.claimedAt, null);
+
+    await templates.insertMany(["N_01", missingTemplateId].map(templateId => ({ templateId, grade: "N", element: "fire", baseAttack: 10, baseHp: 50 })));
+    await masterDataCache.reload(mongoLogClient.db(config.mongoAppDatabaseLog), COLLECTIONS.MASTER_CARD_TEMPLATES);
+
+    const claimed = await claimMail(mailId, cookie);
+    assert.equal(claimed.res.status, 200);
+    const after = await readPlayer(playerId);
+    assert.equal(after!.economy.gold, 1050);
+    assert.deepEqual(after!.inventory.map(card => card.templateId), ["N_01", "N_01", missingTemplateId]);
+    assert.equal(await getMeStatus(), 200);
+  } finally {
+    await templates.deleteMany({ templateId: { $in: ["N_01", missingTemplateId] } });
+    await masterDataCache.reload(mongoClient.db(process.env.MONGO_APP_DATABASE), COLLECTIONS.MASTER_CARD_TEMPLATES);
+    await deleteTestPlayer(playerId);
+  }
+});
+
 test("수령한 우편을 삭제하면 목록에서 사라진다", async () => {
   const { playerId, cookie } = await createTestPlayer();
   try {

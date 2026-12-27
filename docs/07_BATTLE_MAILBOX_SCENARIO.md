@@ -60,7 +60,9 @@ sequenceDiagram
     C->>M: GET /mailbox (수령 전 목록 확인)
     C->>M: POST /mailbox/:mailId/claim
     M->>P: 트랜잭션(player_mailbox 상태 변경 + Economy/Inventory 지급)
-    alt 인벤토리 슬롯 초과(카드 첨부물 있음)
+    alt 지급할 카드의 원형이 마스터 데이터에 없음
+        M-->>C: 7006 UNKNOWN_CARD_TEMPLATE — 우편 미수령 상태로 남음(all-or-nothing)
+    else 인벤토리 슬롯 초과(카드 첨부물 있음)
         M-->>C: 7004 INVENTORY_FULL — 우편 미수령 상태로 남음(all-or-nothing)
     else
         M-->>C: 지급 완료

@@ -127,7 +127,8 @@ export async function listMails(playerId: string, mailboxRepository: MailboxRepo
  * @returns 수령 처리된 우편
  * @throws {BusinessException} 우편이 없거나 소유자가 아니면 MAILBOX.NOT_FOUND, 이미 수령했으면
  *   MAILBOX.ALREADY_CLAIMED, 만료됐으면 MAILBOX.EXPIRED, 카드 첨부물이 인벤토리 슬롯 상한을
- *   초과하면 MAILBOX.INVENTORY_FULL(이 경우 우편은 미수령 상태 그대로 남는다)
+ *   초과하면 MAILBOX.INVENTORY_FULL, 지급할 카드의 원형이 마스터 데이터에 없으면
+ *   MAILBOX.UNKNOWN_CARD_TEMPLATE(둘 다 우편은 미수령 상태 그대로 남는다)
  * @author trisakion
  */
 export async function claimMail(playerId: string, mailId: string, mailboxRepository: MailboxRepository): Promise<Mail> {
