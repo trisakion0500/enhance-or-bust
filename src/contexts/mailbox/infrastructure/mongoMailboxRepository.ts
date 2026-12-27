@@ -4,6 +4,7 @@ import { BusinessException } from "../../../shared-kernel/businessException.js";
 import { config } from "../../../config/env.js";
 import { ERROR_MAP } from "../../../shared-kernel/errorMap.js";
 import { COLLECTIONS } from "../../../shared-kernel/collectionNames.js";
+import { masterDataCache } from "../../../shared-kernel/masterData/masterDataCache.js";
 import { mongoClient } from "../../../infra/mongo.js";
 import { resolveRandomBoxDraw } from "../../randomBox/application/randomBoxService.js";
 import type { CardDocument, PlayerDocument } from "../../player/infrastructure/mongoPlayerRepository.js";
@@ -32,6 +33,7 @@ interface MailDocument {
  * 핸들도 함께 갖는다 — CLAUDE.md의 player_mailbox 컬렉션 절이 이미 정한 경계.
  * @author trisakion
  * @modified trisakion 생성 이후 수정 이력 있음(상세 날짜/내용은 소급 정리 대상 밖 — git log 참고)
+ * @modified 2026-12-27 trisakion claimMail()에서 없는 카드 원형이 든 우편의 수령 거부
  */
 export class MongoMailboxRepository implements MailboxRepository {
   private readonly mailboxCollection: Collection<MailDocument>;
@@ -103,6 +105,12 @@ export class MongoMailboxRepository implements MailboxRepository {
           exp: 0,
           enhancementLevel: 0,
         }));
+
+        // 없는 원형의 카드가 인벤토리에 들어가면 그 플레이어의 GET /player/me가 계속 500이 된다.
+        // 외부에서 정하는 쿠폰 보상은 발송 전에 걸러지지 않으므로 지급 직전인 여기서 막는다.
+        const missingTemplateIds = newCards.map(card => card.templateId).filter(id => !masterDataCache.getCardTemplate(id));
+        if (missingTemplateIds.length > 0)
+          throw new BusinessException(ERROR_MAP.MAILBOX.UNKNOWN_CARD_TEMPLATE, { playerId, mailId, missingTemplateIds });
 
         if (newCards.length > 0) {
           const player = await this.playersCollection.findOne({ _id: playerId }, { session });

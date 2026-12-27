@@ -6,6 +6,7 @@ import { ERROR_MAP } from "../../../shared-kernel/errorMap.js";
 import type { ErrorEntry } from "../../../shared-kernel/errorEntry.js";
 import { playerActor, SYSTEM_ACTORS, writeAuditLog } from "../../../shared-kernel/auditLog.js";
 import { COLLECTIONS } from "../../../shared-kernel/collectionNames.js";
+import { masterDataCache } from "../../../shared-kernel/masterData/masterDataCache.js";
 import { CouponApiError } from "../infrastructure/couponS2sClient.js";
 import type { CouponS2sClient } from "../infrastructure/couponS2sClient.js";
 import { findPendingRedemptions, markConfirmed, markMailGranted, recordReserved } from "../infrastructure/couponRedemptionStore.js";
@@ -100,6 +101,7 @@ function toMailAttachments(rewardData: unknown): MailAttachments {
  * @throws {BusinessException} coupon_platform이 반환한 result 코드에 따라 COUPON.NOT_FOUND/
  *   ALREADY_USED/UNAVAILABLE/LIMIT_EXCEEDED, 그 외(인증/네트워크 오류 등)는 COUPON.INTERNAL_ERROR
  * @author trisakion
+ * @modified 2026-12-27 trisakion 보상에 없는 카드 원형이 있으면 에러 로그 기록
  */
 export async function redeemCoupon(
   playerId: string,
@@ -121,6 +123,12 @@ export async function redeemCoupon(
   }
 
   await recordReserved(db, usageId, playerId, code, attachments);
+
+  // 쿠폰은 이미 소모됐으므로 여기서 막지 않고 그대로 발송한다 — 수령은 claimMail()이 7006으로
+  // 거부하고, 이 로그는 운영자가 그 전에 알아채기 위한 것이다.
+  const missingTemplateIds = (attachments.cardTemplateIds ?? []).filter(id => !masterDataCache.getCardTemplate(id));
+  if (missingTemplateIds.length > 0)
+    logger.error(`쿠폰 보상에 없는 카드 원형이 있음(수령 시 7006으로 거부됨): code=${code}, playerId=${playerId}, usageId=${usageId}, missingTemplateIds=${missingTemplateIds.join(",")}`);
 
   const inserted = await sendMail(playerId, "쿠폰 보상", attachments, "coupon", usageId, playerActor(playerId), mailboxRepository);
   await markMailGranted(db, usageId);
