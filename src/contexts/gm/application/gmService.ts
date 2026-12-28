@@ -1,9 +1,11 @@
 import type { Db } from "mongodb";
 import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import { BusinessException } from "../../../shared-kernel/businessException.js";
 import { ERROR_MAP } from "../../../shared-kernel/errorMap.js";
 import { COLLECTIONS } from "../../../shared-kernel/collectionNames.js";
 import { config } from "../../../config/env.js";
+import { logger } from "../../../infra/logger.js";
 import { mongoLogClient } from "../../../infra/mongoLog.js";
 import type { Actor } from "../../../shared-kernel/auditLog.js";
 import { sendMail } from "../../mailbox/application/mailboxService.js";
@@ -171,14 +173,21 @@ export interface GmGrantMailInput {
   reason: string;
 }
 
-/** GM 요청의 헤더에서 읽은 운영 정보 — 감사 로그 기록용이며 요청 본문 값으로는 채우지 않는다. */
+/** GM 지급 우편의 발송 트리거 종류 — sourceId(멱등 키)와 함께 중복 발송을 막는 키가 된다. */
+const GM_GRANT_SOURCE_TYPE = "gm_grant";
+
+/** GM 요청의 헤더에서 읽은 운영 정보 — 요청 본문 값으로는 채우지 않는다. */
 export interface GmRequestContext {
+  /** 로그 상관관계용 요청 ID */
+  requestId: string;
   /** 지급을 실행한 운영자 */
   actor: Actor;
   /** 승인자 ID(승인 절차를 거친 실행이면) */
   approverId?: string;
-  /** GM 운영툴 쪽 실행 이력 ID */
+  /** GM 운영툴 쪽 실행 이력 ID — 감사 로그 전용. GM DB를 초기화하면 1부터 다시 시작하므로 멱등 키로 쓰지 않는다 */
   executionId?: string;
+  /** 중복 지급 방지용 멱등 키(소문자 UUID). 없으면 중복을 막지 않는다 */
+  idempotencyKey?: string;
 }
 
 /**
@@ -186,23 +195,29 @@ export interface GmRequestContext {
  * 지급(스테이지 클리어/쿠폰)과 동일하게 Mailbox를 경유해, 그쪽 멱등 처리와 인벤토리 슬롯 상한
  * 검증을 그대로 재사용한다. 지급은 보상이라 즉시반영이 필요 없어 이 경로로 충분하지만, 회수
  * (차감)는 플레이어가 수령을 미루면 의미가 없어 이 함수의 대상이 아니다(별도 즉시반영 경로 필요).
- * 감사 로그의 행위자는 플레이어 본인이 아니라 GM 운영자로 남긴다. sourceId는 호출마다 새 `randomUUID()`를 써서 멱등 처리를 하지 않는다 — gm_platform
- * 화면의 수동 클릭 1회성 액션이라 재시도 멱등키가 따로 없고, 중복 클릭 방지는 운영자 책임으로 둔다.
+ * 감사 로그의 행위자는 플레이어 본인이 아니라 GM 운영자로 남긴다.
+ *
+ * 멱등 키가 있으면 우편의 sourceId로 써서 같은 키의 재전송이 우편을 또 만들지 못하게 한다. 먼저
+ * 조회하면 동시 요청이 둘 다 통과하므로, 바로 insert하고 유니크 인덱스에 걸렸을 때만 기존 우편과
+ * 비교한다. reason은 우편에 없어 비교하지 않는다. 키가 없으면 매번 새 `randomUUID()`라 중복을 막지 않는다.
  * @param input 지급 요청(재화/아이템 한 슬롯/사유)
- * @param gm 요청 헤더에서 읽은 운영자/승인자/실행 ID
+ * @param gm 요청 헤더에서 읽은 운영자/승인자/실행 ID/멱등 키
  * @param playerRepository Player 영속성 포트(대상 플레이어 존재 확인)
  * @param mailboxRepository Mailbox 영속성 포트
+ * @returns 새로 지급했으면 true, 같은 키로 같은 내용이 이미 지급돼 아무것도 보내지 않았으면 false
  * @throws {BusinessException} playerId가 없으면 GM.NOT_FOUND, itemId가 마스터 데이터에 없으면
- *   GM.VALIDATION_FAILED
+ *   GM.VALIDATION_FAILED, 같은 키로 플레이어나 첨부가 다른 지급이 이미 있으면
+ *   GM.IDEMPOTENCY_KEY_CONFLICT
  * @author trisakion
  * @modified 2026-12-18 trisakion 감사 로그에 운영자/승인자/실행 ID 기록(gm 파라미터 추가)
+ * @modified 2026-12-28 trisakion 멱등 키(X-GM-Idempotency-Key)로 중복 지급 방지, 반환값 추가
  */
 export async function grantMailToPlayer(
   input: GmGrantMailInput,
   gm: GmRequestContext,
   playerRepository: PlayerRepository,
   mailboxRepository: MailboxRepository,
-): Promise<void> {
+): Promise<boolean> {
   const player = await playerRepository.findById(input.playerId);
   if (!player) throw new BusinessException(ERROR_MAP.GM.NOT_FOUND, { playerId: input.playerId });
 
@@ -216,11 +231,25 @@ export async function grantMailToPlayer(
     ...(input.itemType === "card" ? { cardTemplateIds: Array.from({ length: input.quantity! }, () => input.itemId!) } : {}),
   };
 
-  await sendMail(input.playerId, "관리자 지급", attachments, "gm_grant", randomUUID(), gm.actor, mailboxRepository, undefined, {
+  const sourceId = gm.idempotencyKey ?? randomUUID();
+  const sent = await sendMail(input.playerId, "관리자 지급", attachments, GM_GRANT_SOURCE_TYPE, sourceId, gm.actor, mailboxRepository, undefined, {
     reason: input.reason,
     ...(gm.approverId ? { approverId: gm.approverId } : {}),
     ...(gm.executionId ? { executionId: gm.executionId } : {}),
   });
+  if (sent) return true;
+
+  const existing = await mailboxRepository.findBySource(GM_GRANT_SOURCE_TYPE, sourceId);
+  // insert와 조회 사이에 정리 배치가 기존 우편을 지운 경우 — 같은 지급인지 알 수 없어 성공으로 답하지 않는다.
+  if (!existing) throw new BusinessException(ERROR_MAP.GM.INTERNAL_ERROR, { sourceId });
+
+  const logIds = `멱등 키=${sourceId} executionId=${gm.executionId || "없음"}`;
+  if (existing.playerId !== input.playerId || !isDeepStrictEqual(existing.attachments, attachments)) {
+    logger.warn(`[${gm.requestId}] GM 지급 거부 — 같은 멱등 키로 다른 내용이 이미 지급됨, ${logIds}`);
+    throw new BusinessException(ERROR_MAP.GM.IDEMPOTENCY_KEY_CONFLICT);
+  }
+  logger.info(`[${gm.requestId}] GM 지급 중복 — 이미 처리된 지급이라 보내지 않음, ${logIds}`);
+  return false;
 }
 
 /**

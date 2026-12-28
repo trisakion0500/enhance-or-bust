@@ -186,6 +186,11 @@ export class MongoMailboxRepository implements MailboxRepository {
     return { deletedCount, byPlayer };
   }
 
+  async findBySource(sourceType: string, sourceId: string): Promise<Mail | null> {
+    const doc = await this.mailboxCollection.findOne({ sourceType, sourceId });
+    return doc ? MongoMailboxRepository.toDomain(doc) : null;
+  }
+
   /**
    * @param doc DB에서 읽은 원본 문서
    * @returns 매핑된 도메인 엔티티

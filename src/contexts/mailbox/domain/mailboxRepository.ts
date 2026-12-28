@@ -28,6 +28,15 @@ export interface MailboxRepository {
   findById(mailId: string): Promise<Mail | null>;
 
   /**
+   * 멱등 스킵(`insertMail()`이 false)된 발송이 기존 우편과 같은 내용인지 비교할 때 쓴다. 이미
+   * 처리된 발송인지가 기준이라 만료·수령·삭제(숨김) 여부로 거르지 않는다.
+   * @param sourceType 발송 트리거 종류
+   * @param sourceId 발송 트리거 인스턴스 식별자
+   * @returns 해당 우편, 없으면 null
+   */
+  findBySource(sourceType: string, sourceId: string): Promise<Mail | null>;
+
+  /**
    * @param playerId 조회할 플레이어 ID
    * @returns 해당 플레이어의 만료되지 않고 삭제되지 않은 우편 목록(최신순)
    */

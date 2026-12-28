@@ -670,6 +670,11 @@ TECH_STACK.md의 "캐시/조회 최적화"라는 표현을 아래로 구체화�
   ID는 `X-GM-Operator-Id`/`X-GM-Approver-Id`/`X-GM-Execution-Id` 헤더에서만 읽고 요청 본문 값은
   무시한다(`docs/18_GM_PLATFORM_INTEGRATION.md`). **지급(grant)만 다루고 회수(차감)는 다루지 않는다** — 회수는
   플레이어가 수령을 미루면 의미가 없는 즉시반영 성격의 별도 기능이라 범위 밖으로 남겨뒀다.
+  중복 지급은 `X-GM-Idempotency-Key` 헤더(UUID)를 우편 `sourceId`로 써서 막는다 — 먼저 조회하지 않고
+  바로 insert한 뒤, 중복일 때만 기존 우편과 비교해 플레이어·첨부가 같으면 200("이미 처리된 지급입니다."),
+  다르면 `GM.IDEMPOTENCY_KEY_CONFLICT`(10004)로 답한다. 헤더가 없으면 매번 지급하고, UUID가 아니면
+  10000으로 거부한다. `X-GM-Execution-Id`는 GM DB를 초기화하면 1부터 다시 시작하므로 멱등 키로 쓰지
+  않는다. gm_platform이 이 헤더를 보내는 것은 구현 예정이다
 
 ## MongoDB 데이터 모델링 / 원자성 전략 (확정)
 
