@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/trisakion0500/enhance-or-bust.git",
       "provider": "github",
-      "revision": "738ce8dcf4ae00dee1bd0729cb95408deadc1f75"
+      "revision": "b9757f092d8940cbd14648833adea60d9338e9aa"
     }
   },
   "components": [
@@ -123,18 +123,18 @@
       "sources": [
         {
           "path": "src/contexts/gm/application/gmService.ts",
-          "line": 87,
-          "end_line": 87
+          "line": 89,
+          "end_line": 89
         },
         {
           "path": "src/contexts/gm/application/gmService.ts",
-          "line": 219,
-          "end_line": 219
+          "line": 234,
+          "end_line": 239
         },
         {
           "path": "src/contexts/gm/application/gmService.ts",
-          "line": 724,
-          "end_line": 724
+          "line": 753,
+          "end_line": 753
         }
       ]
     },
@@ -510,6 +510,7 @@
       "title": "우편 경유 지급",
       "items": [
         "attendance·coupon·gm 보상은 sendMail()로 발송, (sourceType, sourceId) 유니크 인덱스로 멱등 (출석 캐치업 구매는 별도 트랜잭션)",
+        "gm 지급의 sourceId는 GM이 보낸 멱등 키 — 키가 없으면 호출마다 새로 만들어 중복을 막지 않음",
         "battleStage 승리는 player 저장과 보상 우편 insert를 트랜잭션 하나로 묶음",
         "수령(claimMail)은 player_mailbox+player 트랜잭션, 카드 첨부 시 인벤토리 슬롯 상한 검증",
         "우편에 담긴 랜덤박스는 수령 시점에 randomBox 뽑기 로직 호출"

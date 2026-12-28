@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/trisakion0500/enhance-or-bust.git",
       "provider": "github",
-      "revision": "9bc92003a291eed6feb66dd4c0157575c45eb8de"
+      "revision": "b9757f092d8940cbd14648833adea60d9338e9aa"
     }
   },
   "participants": [
@@ -58,12 +58,12 @@
         {
           "path": "src/contexts/enhancement/application/enhancementService.ts",
           "line": 39,
-          "end_line": 47
+          "end_line": 48
         },
         {
           "path": "src/contexts/enhancement/application/enhancementService.ts",
-          "line": 56,
-          "end_line": 96
+          "line": 57,
+          "end_line": 97
         }
       ]
     },
@@ -80,8 +80,8 @@
         },
         {
           "path": "src/shared-kernel/optimisticPlayerWrite.ts",
-          "line": 39,
-          "end_line": 66
+          "line": 45,
+          "end_line": 72
         }
       ]
     },
@@ -111,8 +111,8 @@
       "sources": [
         {
           "path": "src/infra/redis.ts",
-          "line": 44,
-          "end_line": 50
+          "line": 47,
+          "end_line": 53
         },
         {
           "path": "src/shared-kernel/redisLock.ts",
@@ -129,13 +129,13 @@
       "sources": [
         {
           "path": "src/contexts/player/infrastructure/mongoPlayerRepository.ts",
-          "line": 93,
-          "end_line": 93
+          "line": 95,
+          "end_line": 95
         },
         {
           "path": "src/contexts/player/infrastructure/mongoPlayerRepository.ts",
-          "line": 112,
-          "end_line": 121
+          "line": 115,
+          "end_line": 125
         }
       ]
     },
@@ -147,8 +147,8 @@
       "sources": [
         {
           "path": "src/shared-kernel/auditLog.ts",
-          "line": 40,
-          "end_line": 49
+          "line": 60,
+          "end_line": 69
         }
       ]
     }

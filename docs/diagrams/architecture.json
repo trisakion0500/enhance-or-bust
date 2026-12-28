@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/trisakion0500/enhance-or-bust.git",
       "provider": "github",
-      "revision": "738ce8dcf4ae00dee1bd0729cb95408deadc1f75"
+      "revision": "b9757f092d8940cbd14648833adea60d9338e9aa"
     }
   },
   "components": [
@@ -112,13 +112,13 @@
         },
         {
           "path": "src/contexts/gm/routes/gmRoutes.ts",
-          "line": 614,
-          "end_line": 617
+          "line": 627,
+          "end_line": 630
         },
         {
           "path": "src/contexts/gm/routes/gmRoutes.ts",
-          "line": 575,
-          "end_line": 583
+          "line": 582,
+          "end_line": 596
         }
       ]
     },
@@ -454,6 +454,7 @@
       "items": [
         "gm_platform은 /gm/* 라우트별 X-API-Key 검증 (키 미설정 시 거부)",
         "GM 지급의 운영자·승인자·실행 ID는 X-GM-Operator-Id·X-GM-Approver-Id·X-GM-Execution-Id 헤더에서만 읽어 감사 로그에 기록",
+        "GM 지급은 X-GM-Idempotency-Key(UUID)를 우편 sourceId로 써서 재전송 중복을 차단 — 같은 키·같은 내용은 200, 내용이 다르면 409(10004). 헤더가 없으면 중복을 막지 않음",
         "쿠폰은 reserve 직후 player_coupon에 기록하고, 우편 지급 후 confirm 보고",
         "CLI: npm run seed가 master_* 컬렉션 적재 (런타임 연결 아님)"
       ]
