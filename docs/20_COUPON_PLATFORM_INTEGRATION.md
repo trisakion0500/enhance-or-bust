@@ -44,6 +44,7 @@ coupon_platform은 이 값을 검증하지 못한다. 없는 ID가 들어 있으
 않는다). 쿠폰을 쓰는 시점에 서버가 코드/플레이어/없는 ID를 에러 로그로 남기고, 감사 로그
 `log_coupon`의 `changes.missingTemplateIds`에도 없는 ID를 기록한다. 문제 건은 로그 DB에서
 `db.log_coupon.find({ "changes.missingTemplateIds": { $exists: true } })`로 찾는다.
+플레이어를 알면 GM 조회 API(`POST /gm/get-coupon-logs`)로도 볼 수 있지만, 전체 플레이어 대상 검색은 로그 DB에서 해야 한다.
 
 복구 방법:
 

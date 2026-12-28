@@ -7,6 +7,7 @@ import { logger } from "../../../infra/logger.js";
 import { connectMongo, mongoClient } from "../../../infra/mongo.js";
 import { connectMongoLog, mongoLogClient } from "../../../infra/mongoLog.js";
 import { connectRedis, redisClient } from "../../../infra/redis.js";
+import { playerActor, SYSTEM_ACTORS, writeAuditLog } from "../../../shared-kernel/auditLog.js";
 import { COLLECTIONS } from "../../../shared-kernel/collectionNames.js";
 import { masterDataCache } from "../../../shared-kernel/masterData/masterDataCache.js";
 import { createSession, deleteSession } from "../../auth/infrastructure/sessionStore.js";
@@ -23,7 +24,8 @@ import { createServer } from "../../../server.js";
  * (`save-card-templates`), 등급 설정 저장 API(`save-grade-configs`), 강화 규칙 저장 API
  * (`save-enhancement-rules`), 스테이지 카드 드랍 저장 API(`save-stage-card-drops`), 스테이지
  * 설정 저장 API(`save-stage-configs`), 합성 규칙 저장 API(`save-synthesis-rules`), 재화/카드
- * 지급 API(`grant-mail`) 검증을 다룬다. 다른 GM 조회 엔드포인트는 파라미터가 거의 없어
+ * 지급 API(`grant-mail`), 쿠폰/랜덤박스 로그 조회 API(`get-coupon-logs`/`get-random-box-logs`)
+ * 검증을 다룬다. 다른 GM 조회 엔드포인트는 파라미터가 거의 없어
  * (마스터데이터 덤프/로그 조회) 검증 실패 경로 자체가 얇아 별도 테스트를 두지 않았다
  * (`17_GM_API.md` 참고). `GM_PLATFORM_API_KEY`가 `.env.test`에 없어도 돌아가도록
  * 그때는 테스트용 키를 채워 `X-API-Key` 헤더로 실어 보낸다.
@@ -31,6 +33,7 @@ import { createServer } from "../../../server.js";
  * @modified 2026-10-01 trisakion 재화/카드 지급(POST /gm/grant-mail) 테스트 추가
  * @modified 2026-12-25 trisakion 카드 원형 삭제 거부를 참조처별로 검증하는 테스트 추가
  * @modified 2026-12-28 trisakion GM 지급 멱등 키(X-GM-Idempotency-Key) 테스트 추가
+ * @modified 2026-12-28 trisakion 쿠폰/랜덤박스 로그 조회 테스트 추가
  */
 
 let baseUrl: string;
@@ -70,7 +73,7 @@ after(async () => {
   await db.collection(COLLECTIONS.MASTER_STAGE_CONFIGS).deleteMany({ stageId: TEST_UNREFERENCED_STAGE_ID });
   await db.collection<{ _id: string }>(COLLECTIONS.PLAYERS).deleteMany({ _id: { $in: createdPlayerIds } });
   const logDb = mongoLogClient.db(config.mongoAppDatabaseLog);
-  for (const collection of [COLLECTIONS.LOG_MAILBOX, COLLECTIONS.LOG_ATTENDANCE, COLLECTIONS.LOG_RANDOM_BOX])
+  for (const collection of [COLLECTIONS.LOG_MAILBOX, COLLECTIONS.LOG_ATTENDANCE, COLLECTIONS.LOG_COUPON, COLLECTIONS.LOG_RANDOM_BOX])
     await logDb.collection(collection).deleteMany({ targetPlayerId: { $in: createdPlayerIds } });
   await logDb.collection(COLLECTIONS.STATS_DAILY_ACTIVE_PLAYERS).deleteMany({ playerId: { $in: createdPlayerIds } });
   await db.collection(COLLECTIONS.MAILBOX).deleteMany({ playerId: { $in: createdPlayerIds } });
@@ -1097,6 +1100,80 @@ test("우편 로그 조회 — 행위자가 GM이어도 받은 플레이어로 �
   const { actorType, actorId, targetPlayerId, action } = json.data[0];
   assert.deepEqual({ actorType, actorId, targetPlayerId, action }, { actorType: "GM", actorId: "op-1", targetPlayerId: playerId, action: "send" });
 });
+
+test("쿠폰 로그 조회 — 직접 사용과 재처리 배치 지급이 모두 나오고 changes가 점 표기 키로 풀린다", async () => {
+  const playerId = await createTestPlayer();
+  await writeAuditLog(COLLECTIONS.LOG_COUPON, {
+    ...playerActor(playerId), targetPlayerId: playerId, action: "redeem",
+    changes: { code: "GM-TEST-1", usageId: "101", attachments: { gold: 500, cardTemplateIds: ["N_01"] } },
+  });
+  await writeAuditLog(COLLECTIONS.LOG_COUPON, {
+    ...SYSTEM_ACTORS.COUPON_RECONCILE, targetPlayerId: playerId, action: "redeem",
+    changes: { code: "GM-TEST-2", usageId: "102", attachments: { gold: 300, cardTemplateIds: ["N_01", "NO_SUCH"] }, missingTemplateIds: ["NO_SUCH"] },
+  });
+
+  const { status, json } = await post("/gm/get-coupon-logs", { playerId });
+  assert.equal(status, 200);
+  assert.equal(json.result, 0);
+  assert.equal(json.data.length, 2);
+
+  // deepEqual이라 missingTemplateIds가 없는 기록에 그 키가 섞여 나오면 실패한다.
+  const withoutTime = json.data.map(({ occurredAt, ...rest }: Record<string, unknown>) => rest);
+  assert.deepEqual(withoutTime.find((r: Record<string, unknown>) => r.actorType === "PLAYER"), {
+    actorType: "PLAYER", actorId: playerId, targetPlayerId: playerId, action: "redeem",
+    "changes.code": "GM-TEST-1", "changes.usageId": "101", "changes.attachments.gold": 500, "changes.attachments.cardTemplateIds": ["N_01"],
+  });
+  assert.deepEqual(withoutTime.find((r: Record<string, unknown>) => r.actorType === "SYSTEM"), {
+    actorType: "SYSTEM", actorId: "coupon_reconcile", targetPlayerId: playerId, action: "redeem",
+    "changes.code": "GM-TEST-2", "changes.usageId": "102", "changes.attachments.gold": 300, "changes.attachments.cardTemplateIds": ["N_01", "NO_SUCH"],
+    "changes.missingTemplateIds": ["NO_SUCH"],
+  });
+});
+
+test("랜덤박스 로그 조회 — changes가 점 표기 키로 풀린다", async () => {
+  const playerId = await createTestPlayer();
+  await writeAuditLog(COLLECTIONS.LOG_RANDOM_BOX, {
+    ...playerActor(playerId), targetPlayerId: playerId, action: "draw",
+    changes: { boxType: "custom", boxId: "gm-test-box", resultCardId: "card-1", resultTemplateId: "N_01" },
+  });
+
+  const { status, json } = await post("/gm/get-random-box-logs", { playerId });
+  assert.equal(status, 200);
+  assert.equal(json.data.length, 1);
+  const { occurredAt, ...rest } = json.data[0];
+  assert.ok(occurredAt);
+  assert.deepEqual(rest, {
+    actorType: "PLAYER", actorId: playerId, targetPlayerId: playerId, action: "draw",
+    "changes.boxType": "custom", "changes.boxId": "gm-test-box", "changes.resultCardId": "card-1", "changes.resultTemplateId": "N_01",
+  });
+});
+
+for (const [path, collection] of [["/gm/get-coupon-logs", COLLECTIONS.LOG_COUPON], ["/gm/get-random-box-logs", COLLECTIONS.LOG_RANDOM_BOX]] as const)
+  test(`로그 조회(${path}) — 대상 플레이어와 기간으로 걸러지고, 잘못된 playerId는 거부한다`, async () => {
+    const playerId = await createTestPlayer();
+    const otherPlayerId = await createTestPlayer();
+    const write = (targetPlayerId: string, seq: number) =>
+      writeAuditLog(collection, { ...playerActor(targetPlayerId), targetPlayerId, action: "test", changes: { seq } });
+    await write(playerId, 1);
+    await write(otherPlayerId, 99);
+    await new Promise(resolve => setTimeout(resolve, 10)); // 두 기록의 occurredAt(밀리초)이 겹치지 않게 띄운다
+    await write(playerId, 2);
+
+    const query = async (range: Record<string, string> = {}) => (await post(path, { playerId, ...range })).json.data;
+    const seqs = (rows: Record<string, unknown>[]) => rows.map(r => r["changes.seq"]);
+    const all = await query();
+    assert.deepEqual(seqs(all), [2, 1], "본인 로그만 최신순");
+    const [newer, older] = all.map((r: Record<string, unknown>) => r.occurredAt);
+    assert.deepEqual(seqs(await query({ fromDate: newer })), [2]);
+    assert.deepEqual(seqs(await query({ toDate: older })), [1]);
+    assert.deepEqual(seqs(await query({ fromDate: older, toDate: newer })), [2, 1]);
+
+    const missing = await post(path, {});
+    assert.deepEqual([missing.status, missing.json.result], [400, 10000]);
+    const unknown = await post(path, { playerId: randomUUID() });
+    assert.deepEqual([unknown.status, unknown.json.result], [404, 10002]);
+    assert.equal((await post(path, { playerId }, "")).status, 401, "API Key가 없으면 거부");
+  });
 
 test("GM 지급 — 존재하지 않는 playerId면 NOT_FOUND(10002)", async () => {
   const { status, json } = await grantMail({ playerId: randomUUID(), gold: 100, reason: "테스트" });

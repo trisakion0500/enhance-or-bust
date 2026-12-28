@@ -1092,7 +1092,7 @@ function flattenChanges(obj: Record<string, unknown>, prefix: string): Record<st
 
 /**
  * gm_platform이 playerId(+선택적 기간)로 조회하는 감사 로그(`log_auth` 등) — 컬렉션별 export
- * 함수 5개가 이 헬퍼를 재사용한다. playerId 오타로 "로그가 없다"와 "플레이어가 없다"가
+ * 함수 8개가 이 헬퍼를 재사용한다. playerId 오타로 "로그가 없다"와 "플레이어가 없다"가
  * 헷갈리지 않도록 조회 전에 플레이어 존재를 먼저 확인한다(`getPlayerCardsForGm`과 동일 원칙).
  * 행위자가 아니라 대상 플레이어(`targetPlayerId`) 기준이라 시스템/GM이 이 플레이어에게 한 일도 나온다.
  * @param collection 조회할 로그 컬렉션 이름
@@ -1219,4 +1219,28 @@ export function getMailboxLogsForGm(playerId: string, playerRepository: PlayerRe
  */
 export function getAttendanceLogsForGm(playerId: string, playerRepository: PlayerRepository, fromDate?: string, toDate?: string): Promise<GmLogEntry[]> {
   return getAuditLogsForGm(COLLECTIONS.LOG_ATTENDANCE, playerId, playerRepository, fromDate, toDate);
+}
+
+/**
+ * @param playerId 조회할 플레이어 ID
+ * @param playerRepository Player 영속성 포트
+ * @param fromDate 조회 시작 일시(포함, ISO 8601 문자열, 선택)
+ * @param toDate 조회 종료 일시(포함, ISO 8601 문자열, 선택)
+ * @returns log_coupon 로그 목록(플레이어 직접 사용과 재처리 배치 지급 모두)
+ * @author trisakion
+ */
+export function getCouponLogsForGm(playerId: string, playerRepository: PlayerRepository, fromDate?: string, toDate?: string): Promise<GmLogEntry[]> {
+  return getAuditLogsForGm(COLLECTIONS.LOG_COUPON, playerId, playerRepository, fromDate, toDate);
+}
+
+/**
+ * @param playerId 조회할 플레이어 ID
+ * @param playerRepository Player 영속성 포트
+ * @param fromDate 조회 시작 일시(포함, ISO 8601 문자열, 선택)
+ * @param toDate 조회 종료 일시(포함, ISO 8601 문자열, 선택)
+ * @returns log_random_box 로그 목록(다이아 직접 뽑기만 — 우편으로 연 상자는 log_mailbox의 claim에 남는다)
+ * @author trisakion
+ */
+export function getRandomBoxLogsForGm(playerId: string, playerRepository: PlayerRepository, fromDate?: string, toDate?: string): Promise<GmLogEntry[]> {
+  return getAuditLogsForGm(COLLECTIONS.LOG_RANDOM_BOX, playerId, playerRepository, fromDate, toDate);
 }

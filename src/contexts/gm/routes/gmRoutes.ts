@@ -22,6 +22,7 @@ import {
   getAuthLogsForGm,
   getBattleStageLogsForGm,
   getCardTemplatesForGm,
+  getCouponLogsForGm,
   getEnhancementLogsForGm,
   getEnhancementRulesForGm,
   getGradeConfigsForGm,
@@ -32,6 +33,7 @@ import {
   getRandomBoxCustomPoolsForGm,
   getRandomBoxGradeRateDefsForGm,
   getRandomBoxGradeRatesForGm,
+  getRandomBoxLogsForGm,
   getStageCardDropsForGm,
   getStageConfigsForGm,
   getSynthesisLogsForGm,
@@ -491,7 +493,7 @@ function parseRandomBoxCustomPoolSave(body: unknown): RandomBoxCustomPoolSaveRow
 }
 
 /**
- * 로그 조회 라우트 5개가 공통으로 쓰는 요청 파라미터 파싱 — playerId(필수 문자열),
+ * 로그 조회 라우트 8개가 공통으로 쓰는 요청 파라미터 파싱 — playerId(필수 문자열),
  * fromDate/toDate(선택, 문자열이면 통과시키고 실제 날짜 파싱은 서비스 단에서 검증한다).
  * @param body 요청 바디
  * @returns 파싱된 파라미터
@@ -777,7 +779,7 @@ export function createGmRoutes(playerRepository: PlayerRepository, db: Db, mailb
     res.json({ result: 0, message: "OK", data: await saveAttendanceCatchupPricesForGm(db, defId, purchaseIndex, price) });
   }));
 
-  // 유저고유번호(playerId)별 감사 로그 조회 6종 — playerId 필수, fromDate/toDate 선택.
+  // 유저고유번호(playerId)별 감사 로그 조회 8종 — playerId 필수, fromDate/toDate 선택.
   router.post("/gm/get-auth-logs", gmApiKeyAuth, asyncHandler(async (req, res) => {
     const { playerId, fromDate, toDate } = parseGmLogQuery(req.body);
     res.json({ result: 0, message: "OK", data: await getAuthLogsForGm(playerId, playerRepository, fromDate, toDate) });
@@ -806,6 +808,16 @@ export function createGmRoutes(playerRepository: PlayerRepository, db: Db, mailb
   router.post("/gm/get-attendance-logs", gmApiKeyAuth, asyncHandler(async (req, res) => {
     const { playerId, fromDate, toDate } = parseGmLogQuery(req.body);
     res.json({ result: 0, message: "OK", data: await getAttendanceLogsForGm(playerId, playerRepository, fromDate, toDate) });
+  }));
+
+  router.post("/gm/get-coupon-logs", gmApiKeyAuth, asyncHandler(async (req, res) => {
+    const { playerId, fromDate, toDate } = parseGmLogQuery(req.body);
+    res.json({ result: 0, message: "OK", data: await getCouponLogsForGm(playerId, playerRepository, fromDate, toDate) });
+  }));
+
+  router.post("/gm/get-random-box-logs", gmApiKeyAuth, asyncHandler(async (req, res) => {
+    const { playerId, fromDate, toDate } = parseGmLogQuery(req.body);
+    res.json({ result: 0, message: "OK", data: await getRandomBoxLogsForGm(playerId, playerRepository, fromDate, toDate) });
   }));
 
   return router;
