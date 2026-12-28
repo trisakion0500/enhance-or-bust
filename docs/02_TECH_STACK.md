@@ -18,7 +18,7 @@
 | 통신 방식 | REST API | — |
 | dev 실행기 | tsx (watch 모드) | 4.23.16 |
 | 로깅 | log4js | 6.9.1 |
-| 배치 스케줄러 | node-cron | 4.6.0 |
+| 배치 스케줄러 | node-cron | 4.6.2 |
 | 구글 로그인 검증 | google-auth-library | 11.4.1 |
 | Git hook | husky | 9.1.7 (pre-commit) |
 
