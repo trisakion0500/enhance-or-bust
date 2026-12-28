@@ -127,17 +127,18 @@ gm_platform의 apiExecution은 등록된 API를 항상 `POST {api_base_url}{endp
   `POST /gm/save-attendance-catchup-prices`(회차 단위 가격). 이미 시작된 출석부는 수정 불가,
   gm_platform에는 3개 모두 승인 필요로 등록했다. 상세는 `17_GM_API.md` "출석부 저장 (3단계)"
   절과 `23_GAME_DESIGN_ATTENDANCE.md` 참고.
-- **유저고유번호(playerId)별 감사 로그 조회**: 감사 로그 6종을 컬렉션당 엔드포인트로
+- **유저고유번호(playerId)별 감사 로그 조회**: 감사 로그 8종을 컬렉션당 엔드포인트로
   분리(`get-auth-logs`/`get-enhancement-logs`/`get-synthesis-logs`/
-  `get-battle-stage-logs`/`get-mailbox-logs`/`get-attendance-logs`). `playerId` 필수(행위자가
-  아니라 대상 플레이어 기준), `fromDate`/`toDate`로 기간 필터.
+  `get-battle-stage-logs`/`get-mailbox-logs`/`get-attendance-logs`/`get-coupon-logs`/
+  `get-random-box-logs`). `playerId` 필수(행위자가 아니라 대상 플레이어 기준),
+  `fromDate`/`toDate`로 기간 필터.
 
 ## 왜 컬렉션당 엔드포인트를 따로 두는가
 
 컬렉션마다 행 모양이 완전히 달라(카드 원형 vs 스테이지 설정 등) gm_platform의 그리드
 컬럼 스키마(`api_response`)가 API 하나당 하나로 고정되는 구조와 맞지 않아, 파라미터
 하나로 여러 모양을 분기하는 API 하나 대신 컬렉션당 엔드포인트를 따로 둔다 — 시드데이터
-13종과 감사 로그 6종 모두 이 원칙을 동일하게 따른다.
+13종과 감사 로그 8종 모두 이 원칙을 동일하게 따른다.
 
 ## `changes` 필드 평탄화
 

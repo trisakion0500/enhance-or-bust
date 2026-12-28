@@ -508,12 +508,12 @@ TECH_STACK.md의 "캐시/조회 최적화"라는 표현을 아래로 구체화�
   `_rewards`/`_catchup_prices`)은 예외 — 애초에 gm_platform이 운영 중 실시간으로 쓰도록
   설계된 컬렉션이라 값 검증 규칙이 처음부터 확정돼 있었고, 아래 문단에서 저장 API를 실제로
   구현했다. 이어서 유저고유번호(playerId)별 감사 로그
-  조회도 추가했다 — 감사 로그 6종(`log_auth`/`log_enhancement`/`log_synthesis`/
-  `log_battle_stage`/`log_mailbox`/`log_attendance`, "감사 로그 / DAU 정책" 절 참고)을 컬렉션당 엔드포인트로
+  조회도 추가했다 — 감사 로그 8종(`log_auth`/`log_enhancement`/`log_synthesis`/
+  `log_battle_stage`/`log_mailbox`/`log_attendance`/`log_coupon`/`log_random_box`, "감사 로그 / DAU 정책" 절 참고)을 컬렉션당 엔드포인트로
   분리한 것도 시드데이터와 동일한 이유(컬렉션마다 `changes` 필드 모양이 달라 그리드 컬럼
   스키마가 API 하나로 안 맞음): `POST /gm/get-auth-logs`, `/gm/get-enhancement-logs`,
   `/gm/get-synthesis-logs`, `/gm/get-battle-stage-logs`, `/gm/get-mailbox-logs`,
-  `/gm/get-attendance-logs`. `playerId`는
+  `/gm/get-attendance-logs`, `/gm/get-coupon-logs`, `/gm/get-random-box-logs`. `playerId`는
   **필수**이며, 조회 전에 `playerRepository.findById()`로 플레이어 존재를 먼저 확인해
   `GM.NOT_FOUND`로 구분한다 — playerId 오타를 "로그가 원래 없음"으로 착각하지 않도록 하기
   위함. `fromDate`/`toDate`(ISO 8601, 둘 다 선택)로 기간을 좁힐 수 있고, 지정하지 않으면

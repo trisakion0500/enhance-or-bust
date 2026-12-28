@@ -89,6 +89,5 @@
 ## gm_platform에서의 조회
 
 playerId별로 위 감사 로그 컬렉션(`log_auth`/`log_enhancement`/`log_synthesis`/
-`log_battle_stage`/`log_mailbox`/`log_attendance`)을 각각 조회하는 API가 있다 —
-`18_GM_PLATFORM_INTEGRATION.md`와 `17_GM_API.md` 참고. `log_coupon`/`log_random_box` 조회
-API는 아직 없다.
+`log_battle_stage`/`log_mailbox`/`log_attendance`/`log_coupon`/`log_random_box`)을 각각
+조회하는 API가 있다 — `18_GM_PLATFORM_INTEGRATION.md`와 `17_GM_API.md` 참고.
