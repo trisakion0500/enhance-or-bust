@@ -57,6 +57,8 @@ const ATTENDANCE_BOOK_TYPES: AttendanceBookType[] = ["GENERAL", "EVENT"];
 const ATTENDANCE_TARGET_AUDIENCES: AttendanceTargetAudience[] = ["ALL_USERS", "NEW_USER", "RETURNING_USER"];
 const GRADES: Grade[] = ["N", "R", "SR", "SSR"];
 const ELEMENTS: Element[] = ["fire", "water", "grass"];
+/** UUID 형식(버전은 가리지 않음). */
+const UUID_PATTERN = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 /**
  * `POST /gm/save-attendance-def` 요청 바디를 검증된 형태로 파싱한다 — 형식 검증만 담당하고
@@ -564,21 +566,30 @@ function parseGrantMailBody(body: unknown): GmGrantMailInput {
 }
 
 /**
- * GM 요청의 운영자/승인자/실행 ID를 헤더에서 읽는다. 요청 본문은 운영자가 화면에서 직접 채우는
- * 값이라 신원으로 믿지 않고, 본문에 비슷한 필드가 있어도 무시한다. 운영자 헤더가 없어도 지급은
- * 막지 않되 {@link GM_UNKNOWN_ACTOR_ID}로 남기고 경고한다.
+ * GM 요청의 운영자/승인자/실행 ID와 멱등 키를 헤더에서 읽는다. 요청 본문은 운영자가 화면에서 직접
+ * 채우는 값이라 신원으로 믿지 않고, 본문에 비슷한 필드가 있어도 무시한다. 운영자 헤더가 없어도 지급은
+ * 막지 않되 {@link GM_UNKNOWN_ACTOR_ID}로 남기고 경고한다. 멱등 키는 없으면 그대로 두지만, 있는데
+ * 형식이 틀리면 거부한다 — 조용히 넘기면 중복 방지가 꺼진 것을 아무도 모른다.
  * @param req GM 요청(X-API-Key 인증을 통과한 뒤)
- * @param requestId 경고 로그용 요청 ID
- * @returns 감사 로그에 남길 운영 정보
+ * @param requestId 로그용 요청 ID
+ * @returns 헤더에서 읽은 운영 정보
+ * @throws {BusinessException} 멱등 키가 UUID 형식이 아니면(빈 값 포함) GM.VALIDATION_FAILED
  * @author trisakion
+ * @modified 2026-12-28 trisakion 멱등 키(X-GM-Idempotency-Key) 추가
  */
 function readGmContext(req: Request, requestId: string): GmRequestContext {
+  const idempotencyKey = req.get("X-GM-Idempotency-Key");
+  if (idempotencyKey !== undefined && !UUID_PATTERN.test(idempotencyKey))
+    throw new BusinessException(ERROR_MAP.GM.VALIDATION_FAILED, { idempotencyKey });
+
   const operatorId = req.get("X-GM-Operator-Id")?.trim();
   if (!operatorId) logger.warn(`[${requestId}] ${req.path} X-GM-Operator-Id 헤더 없음 — ${GM_UNKNOWN_ACTOR_ID}으로 기록`);
   return {
+    requestId,
     actor: { actorType: "GM", actorId: operatorId || GM_UNKNOWN_ACTOR_ID },
     approverId: req.get("X-GM-Approver-Id")?.trim(),
     executionId: req.get("X-GM-Execution-Id")?.trim(),
+    idempotencyKey: idempotencyKey?.toLowerCase(),
   };
 }
 
@@ -641,8 +652,8 @@ export function createGmRoutes(playerRepository: PlayerRepository, db: Db, mailb
 
   router.post("/gm/grant-mail", gmApiKeyAuth, asyncHandler(async (req, res) => {
     const input = parseGrantMailBody(req.body);
-    await grantMailToPlayer(input, readGmContext(req, res.locals.requestId), playerRepository, mailboxRepository);
-    res.json({ result: 0, message: "OK", data: [] });
+    const sent = await grantMailToPlayer(input, readGmContext(req, res.locals.requestId), playerRepository, mailboxRepository);
+    res.json({ result: 0, message: sent ? "OK" : "이미 처리된 지급입니다.", data: [] });
   }));
 
   // 시드데이터(마스터데이터) — `MASTER_DATA_CONTENTS` 목록 전체에 조회(get-*)/저장(save-*) 라우트가 하나씩 있다.

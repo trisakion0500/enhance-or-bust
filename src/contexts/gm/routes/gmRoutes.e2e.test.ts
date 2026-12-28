@@ -30,6 +30,7 @@ import { createServer } from "../../../server.js";
  * @author trisakion
  * @modified 2026-10-01 trisakion 재화/카드 지급(POST /gm/grant-mail) 테스트 추가
  * @modified 2026-12-25 trisakion 카드 원형 삭제 거부를 참조처별로 검증하는 테스트 추가
+ * @modified 2026-12-28 trisakion GM 지급 멱등 키(X-GM-Idempotency-Key) 테스트 추가
  */
 
 let baseUrl: string;
@@ -1153,4 +1154,105 @@ test("GM 지급 — itemType이 알 수 없는 값이거나 itemId/quantity가 �
     assert.equal(status, 400, JSON.stringify(body));
     assert.equal(json.result, 10000, JSON.stringify(body));
   }
+});
+
+/** 플레이어가 받은 GM 지급 우편 수와 발송 감사 로그 수를 함께 검증한다. */
+async function assertGrantCounts(playerId: string, mails: number, logs = mails) {
+  const mailbox = mongoClient.db(process.env.MONGO_APP_DATABASE).collection(COLLECTIONS.MAILBOX);
+  const logMailbox = mongoLogClient.db(config.mongoAppDatabaseLog).collection(COLLECTIONS.LOG_MAILBOX);
+  assert.equal(await mailbox.countDocuments({ playerId, sourceType: "gm_grant" }), mails, "우편 수");
+  assert.equal(await logMailbox.countDocuments({ targetPlayerId: playerId, action: "send" }), logs, "감사 로그 수");
+}
+
+const DUPLICATE_GRANT_RESPONSE = { result: 0, message: "이미 처리된 지급입니다.", data: [] };
+
+test("GM 지급 멱등 키 — 같은 키로 다시 보내면(대소문자·사유가 달라도) 우편과 감사 로그는 1건만 남는다", async t => {
+  const info = t.mock.method(logger, "info");
+  const playerId = await createTestPlayer();
+  const key = randomUUID();
+  const body = { playerId, gold: 500, diamond: 3, itemType: "card", itemId: "N_01", quantity: 2, reason: "테스트" };
+
+  const first = await grantMail(body, { "X-GM-Idempotency-Key": key });
+  const second = await grantMail({ ...body, reason: "재전송" }, { "X-GM-Idempotency-Key": key.toUpperCase(), "X-GM-Execution-Id": "ex-dup" });
+
+  assert.deepEqual(first, { status: 200, json: { result: 0, message: "OK", data: [] } });
+  assert.deepEqual(second, { status: 200, json: DUPLICATE_GRANT_RESPONSE });
+  await assertGrantCounts(playerId, 1);
+  assert.equal(info.mock.calls.filter(c => String(c.arguments[0]).includes(key) && String(c.arguments[0]).includes("ex-dup")).length, 1);
+});
+
+test("GM 지급 멱등 키 — 같은 키로 동시에 여러 번 보내도 한 번만 지급된다", async () => {
+  const playerId = await createTestPlayer();
+  const headers = { "X-GM-Idempotency-Key": randomUUID() };
+  const results = await Promise.all(Array.from({ length: 10 }, () => grantMail({ playerId, gold: 100, reason: "테스트" }, headers)));
+
+  assert.deepEqual(results.map(r => r.status), Array(10).fill(200));
+  assert.equal(results.filter(r => r.json.message === "OK").length, 1);
+  assert.equal(results.filter(r => r.json.message === DUPLICATE_GRANT_RESPONSE.message).length, 9);
+  await assertGrantCounts(playerId, 1);
+});
+
+test("GM 지급 멱등 키 — 우편을 수령하거나 숨김 삭제한 뒤 같은 키로 보내도 다시 지급하지 않는다", async () => {
+  const playerId = await createTestPlayer();
+  const headers = { "X-GM-Idempotency-Key": randomUUID() };
+  const body = { playerId, gold: 100, reason: "테스트" };
+  await grantMail(body, headers);
+
+  const mailboxRepository = new MongoMailboxRepository(mongoClient.db(process.env.MONGO_APP_DATABASE));
+  const mailId = String((await findGmGrantMail(playerId))!._id);
+  for (const change of [() => mailboxRepository.claimMail(mailId, playerId), () => mailboxRepository.deleteMail(mailId, playerId)]) {
+    await change();
+    assert.deepEqual(await grantMail(body, headers), { status: 200, json: DUPLICATE_GRANT_RESPONSE });
+    await assertGrantCounts(playerId, 1);
+  }
+});
+
+test("GM 지급 멱등 키 — 같은 키에 금액이나 플레이어가 다르면 IDEMPOTENCY_KEY_CONFLICT(10004)", async t => {
+  const warn = t.mock.method(logger, "warn");
+  const playerId = await createTestPlayer();
+  const otherPlayerId = await createTestPlayer();
+  const key = randomUUID();
+  const headers = { "X-GM-Idempotency-Key": key, "X-GM-Operator-Id": "op-1", "X-GM-Execution-Id": "ex-conflict" };
+  await grantMail({ playerId, gold: 100, reason: "테스트" }, headers);
+
+  for (const body of [{ playerId, gold: 200, reason: "테스트" }, { playerId: otherPlayerId, gold: 100, reason: "테스트" }]) {
+    warn.mock.resetCalls();
+    const { status, json } = await grantMail(body, headers);
+    assert.equal(status, 409, JSON.stringify(body));
+    assert.equal(json.result, 10004, JSON.stringify(body));
+    assert.equal(warn.mock.calls.filter(c => String(c.arguments[0]).includes(key) && String(c.arguments[0]).includes("ex-conflict")).length, 1);
+  }
+  await assertGrantCounts(playerId, 1);
+  await assertGrantCounts(otherPlayerId, 0);
+});
+
+test("GM 지급 멱등 키 — 키가 다르면 내용이 같아도 각각 지급된다", async () => {
+  const playerId = await createTestPlayer();
+  for (let i = 0; i < 2; i++) {
+    const { status, json } = await grantMail({ playerId, gold: 100, reason: "테스트" }, { "X-GM-Idempotency-Key": randomUUID() });
+    assert.equal(status, 200);
+    assert.equal(json.message, "OK");
+  }
+  await assertGrantCounts(playerId, 2);
+});
+
+test("GM 지급 멱등 키 — 헤더가 없으면 매번 지급되고 본문의 idempotencyKey나 실행 ID는 키로 쓰지 않는다", async () => {
+  const playerId = await createTestPlayer();
+  const body = { playerId, gold: 100, reason: "테스트", idempotencyKey: randomUUID() };
+  for (let i = 0; i < 2; i++) {
+    const { status, json } = await grantMail(body, { "X-GM-Execution-Id": "1" });
+    assert.equal(status, 200);
+    assert.equal(json.message, "OK");
+  }
+  await assertGrantCounts(playerId, 2);
+});
+
+test("GM 지급 멱등 키 — UUID 형식이 아니면(빈 값 포함) VALIDATION_FAILED(10000)", async () => {
+  const playerId = await createTestPlayer();
+  for (const key of ["", " ", "1", "not-a-uuid", randomUUID().replaceAll("-", ""), `${randomUUID()}0`]) {
+    const { status, json } = await grantMail({ playerId, gold: 100, reason: "테스트" }, { "X-GM-Idempotency-Key": key });
+    assert.equal(status, 400, JSON.stringify(key));
+    assert.equal(json.result, 10000, JSON.stringify(key));
+  }
+  await assertGrantCounts(playerId, 0);
 });
