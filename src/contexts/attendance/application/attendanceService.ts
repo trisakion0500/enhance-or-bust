@@ -139,6 +139,15 @@ function attendanceSourceType(type: AttendanceBookType): string {
 }
 
 /**
+ * 출석 우편의 멱등키(sourceId). 자동 지급과 캐치업 구매가 같은 키를 써야 같은 날짜가 두 번 지급되지
+ * 않으므로 반드시 이 함수로만 만든다. 인스턴스 문서를 회차마다 재사용하므로 회차를 넣지 않으면 지난
+ * 회차의 우편이 다음 회차의 같은 일차를 막는다.
+ */
+function attendanceSourceId(instance: AttendanceInstance, day: number): string {
+  return `${instance.playerId}_${instance.defId}_${instance.rotationCount}_${day}`;
+}
+
+/**
  * 발동 타입(targetAudience) 대상자 조건을 판정한다(23_GAME_DESIGN_ATTENDANCE.md "발동 타입"
  * 절). 발동가능 기간(enrollableStart~enrollableEnd) 체크는 `masterDataCache`의
  * `getActiveGeneralDef`/`getActiveEventDefs`가 이미 끝낸 뒤 호출된다는 전제 하에, 대상자
@@ -161,8 +170,8 @@ function isEligibleForDef(def: AttendanceBookDef, playerCreatedAt: Date, previou
  * 인스턴스 하나에 대해 "오늘" 보상을 아직 못 받았으면 지급한다. 순서 고정: Mailbox 발송이
  * 반드시 먼저, `$addToSet` 출석 마킹이 반드시 나중 — 순서를 바꾸면 지급 직후 크래시 시 다음
  * 로그인이 "이미 출석했다"고 오인해 그 날짜 보상이 영구 유실된다(설계 문서 "로그인 시 처리
- * 흐름" 절).
- * @returns 실제로 지급된 일차(이미 처리됐거나 오늘이 유효 범위 밖이면 null)
+ * 흐름" 절). 그렇게 꺼졌던 경우의 재시도는 우편이 멱등 스킵되고 출석 마킹만 채운다.
+ * @returns 이번 호출로 우편이 새로 발송된 일차(이미 발송됐거나 오늘이 유효 범위 밖이면 null)
  */
 async function grantTodayIfNeeded(
   db: Db,
@@ -176,16 +185,17 @@ async function grantTodayIfNeeded(
   if (instance.attendedDays.includes(currentDay)) return null;
 
   const attachments = toAttachments(instance.snapshot.rewards.filter(r => r.day === currentDay));
-  const sourceId = `${playerId}_${instance.defId}_${currentDay}`;
+  const sourceId = attendanceSourceId(instance, currentDay);
   const inserted = await sendMail(playerId, mailTitle(instance, currentDay), attachments, attendanceSourceType(instance.type), sourceId, SYSTEM_ACTORS.ATTENDANCE, mailboxRepository);
-  await addAttendedDay(db, instance._id, currentDay);
-  if (inserted)
-    await writeAuditLog(COLLECTIONS.LOG_ATTENDANCE, {
-      ...SYSTEM_ACTORS.ATTENDANCE,
-      targetPlayerId: playerId,
-      action: "attend",
-      changes: { defId: instance.defId, type: instance.type, day: currentDay, attachments },
-    });
+  await addAttendedDay(db, instance, currentDay);
+  if (!inserted) return null;
+
+  await writeAuditLog(COLLECTIONS.LOG_ATTENDANCE, {
+    ...SYSTEM_ACTORS.ATTENDANCE,
+    targetPlayerId: playerId,
+    action: "attend",
+    changes: { defId: instance.defId, type: instance.type, day: currentDay, attachments },
+  });
   return currentDay;
 }
 
@@ -283,7 +293,7 @@ export async function processLoginAttendance(
     const day = await grantTodayIfNeeded(db, mailboxRepository, playerId, instance, today);
     if (day !== null) granted.push({ defId: instance.defId, type: instance.type, day });
 
-    if (today >= instance.endDate) await markInstanceCompleted(db, instance._id);
+    if (today >= instance.endDate) await markInstanceCompleted(db, instance);
   }
 
   const generalDef = masterData.getActiveGeneralDef();
@@ -375,7 +385,7 @@ export async function getAttendanceStatus(playerId: string, db: Db, playerReposi
  * 놓친 날짜를 골드로 구매한다 — player(골드 차감)+player_mailbox(보상 지급)+player_attendance(출석
  * 처리+구매횟수 증가) 3개 컬렉션을 세션 트랜잭션으로 묶는다(ClaimMail과 동일 근거,
  * 23_GAME_DESIGN_ATTENDANCE.md "구매 처리 흐름" 절). 자동지급과 동일한 sourceId
- * (`{playerId}_{defId}_{day}`)를 써서 Mailbox 유니크 인덱스 하나로 이중 지급을 막는다 —
+ * (`attendanceSourceId()`)를 써서 Mailbox 유니크 인덱스 하나로 이중 지급을 막는다 —
  * 이미 자동지급이 나간 날짜를 구매 시도하면 Mailbox insert가 멱등 스킵(false)되고, 그 자리에서
  * 트랜잭션을 abort해 방금 조건부로 차감한 골드도 함께 롤백된다. `sendMail()`(세션 미지원)을
  * 쓰지 않고 `mailboxRepository.insertMail()`을 세션과 함께 직접 호출하는 이유도 이 트랜잭션
@@ -404,7 +414,7 @@ export async function purchaseCatchup(
 ): Promise<{ attachments: MailAttachments; price: number }> {
   const today = todayDateString();
   const session = mongoClient.startSession();
-  let result: { attachments: MailAttachments; price: number; type: AttendanceBookType; title: string } | undefined;
+  let result: { attachments: MailAttachments; price: number; type: AttendanceBookType; title: string; sourceId: string } | undefined;
 
   try {
     await session.withTransaction(async () => {
@@ -432,7 +442,7 @@ export async function purchaseCatchup(
       if (deducted.matchedCount === 0) throw new BusinessException(ERROR_MAP.ATTENDANCE.GOLD_INSUFFICIENT, { playerId, price });
 
       const attachments = toAttachments(instance.snapshot.rewards.filter(r => r.day === day));
-      const sourceId = `${playerId}_${defId}_${day}`;
+      const sourceId = attendanceSourceId(instance, day);
       const createdAt = new Date();
       const title = mailTitle(instance, day, "(캐치업)");
       const mail = new Mail(
@@ -450,10 +460,10 @@ export async function purchaseCatchup(
       // 이미 자동지급이 나갔던 날짜(좁은 레이스) — 방금 차감한 골드도 트랜잭션 abort로 함께 롤백된다.
       if (!inserted) throw new BusinessException(ERROR_MAP.ATTENDANCE.ALREADY_GRANTED, { defId, day });
 
-      await addAttendedDay(db, instance._id, day, session);
+      await addAttendedDay(db, instance, day, session);
       await incrementCatchupCount(db, instance._id, session);
 
-      result = { attachments, price, type: instance.type, title };
+      result = { attachments, price, type: instance.type, title, sourceId };
     });
   } finally {
     await session.endSession();
@@ -469,7 +479,7 @@ export async function purchaseCatchup(
     ...playerActor(playerId),
     targetPlayerId: playerId,
     action: "send",
-    changes: { title: result!.title, attachments: result!.attachments, sourceType: attendanceSourceType(result!.type), sourceId: `${playerId}_${defId}_${day}` },
+    changes: { title: result!.title, attachments: result!.attachments, sourceType: attendanceSourceType(result!.type), sourceId: result!.sourceId },
   });
 
   return { attachments: result!.attachments, price: result!.price };

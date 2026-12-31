@@ -334,24 +334,33 @@ export async function findInstanceAnyStatus(db: Db, playerId: string, defId: str
 }
 
 /**
+ * 읽었던 회차가 아직 진행 중일 때만 완료 처리한다. 문서를 회차마다 재사용하므로 `_id`만 보면, 그 사이
+ * 다른 요청이 시작한 새 회차를 완료로 바꿀 수 있다.
  * @param db 메인 앱 DB 핸들
- * @param instanceId 완료 처리할 인스턴스
+ * @param instance 완료 처리할 인스턴스(호출부가 읽어 둔 값)
  * @author trisakion
+ * @modified 2026-12-31 trisakion 새 회차를 완료 처리하지 않도록 status/rotationCount 조건 추가
  */
-export async function markInstanceCompleted(db: Db, instanceId: string): Promise<void> {
-  await db.collection<AttendanceInstance>(COLLECTIONS.ATTENDANCE_INSTANCES).updateOne({ _id: instanceId }, { $set: { status: "COMPLETED" } });
+export async function markInstanceCompleted(db: Db, instance: AttendanceInstance): Promise<void> {
+  await db
+    .collection<AttendanceInstance>(COLLECTIONS.ATTENDANCE_INSTANCES)
+    .updateOne({ _id: instance._id, status: "ACTIVE", rotationCount: instance.rotationCount }, { $set: { status: "COMPLETED" } });
 }
 
 /**
- * 출석 일차를 원자적으로 추가한다(`$addToSet` — 중복 값은 자동 무시되어 멱등).
+ * 출석 일차를 원자적으로 추가한다(`$addToSet` — 중복 값은 자동 무시되어 멱등). 읽었던 회차가 그대로일
+ * 때만 추가한다 — 그 사이 새 회차가 시작됐으면 아무것도 하지 않는다.
  * @param db 메인 앱 DB 핸들
- * @param instanceId 대상 인스턴스
+ * @param instance 대상 인스턴스(호출부가 읽어 둔 값)
  * @param day 출석 처리할 일차(1-based)
  * @param session 캐치업 구매 트랜잭션 안에서 호출할 때만 전달
  * @author trisakion
+ * @modified 2026-12-31 trisakion 새 회차에 옛 회차의 일차를 넣지 않도록 rotationCount 조건 추가
  */
-export async function addAttendedDay(db: Db, instanceId: string, day: number, session?: ClientSession): Promise<void> {
-  await db.collection<AttendanceInstance>(COLLECTIONS.ATTENDANCE_INSTANCES).updateOne({ _id: instanceId }, { $addToSet: { attendedDays: day } }, { session });
+export async function addAttendedDay(db: Db, instance: AttendanceInstance, day: number, session?: ClientSession): Promise<void> {
+  await db
+    .collection<AttendanceInstance>(COLLECTIONS.ATTENDANCE_INSTANCES)
+    .updateOne({ _id: instance._id, rotationCount: instance.rotationCount }, { $addToSet: { attendedDays: day } }, { session });
 }
 
 /**

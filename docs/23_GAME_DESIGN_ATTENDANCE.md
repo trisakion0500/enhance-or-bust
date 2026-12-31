@@ -190,7 +190,7 @@ defId로 지금까지 발급된 횟수, 최초 발급=1, 리셋마다 +1), 캐�
 ### 구매 처리 흐름과 sourceId 통일 — 이중 지급 방지
 
 > **설계 검토에서 발견**: 자동지급과 캐치업 지급의 Mailbox `sourceId`를 다르게 두면
-> (예: 자동지급 `{playerId}_{defId}_{day}`, 캐치업 `..._purchased`), 자동지급
+> (예: 자동지급 `{playerId}_{defId}_{rotationCount}_{day}`, 캐치업 `..._purchased`), 자동지급
 > Mailbox insert가 성공한 직후 `$addToSet` 실패/크래시 → 자정 경과로 그 후 로그인
 > 재시도(같은 날 재시도라면 `sourceId`가 같아 idempotent 스킵으로 안전했겠지만, 날짜가
 > 넘어가면 재시도 대상 자체가 사라짐)가 그 날짜를 "미출석"으로 오인 → 유저가 그 날짜를
@@ -200,8 +200,10 @@ defId로 지금까지 발급된 횟수, 최초 발급=1, 리셋마다 +1), 캐�
 > 재처리 배치를 두지 않으므로 sourceId 자체를 통일해 player_mailbox 유니크 인덱스 하나로
 > 막는 쪽을 택한다.
 
-**결정**: 자동지급/캐치업 구매 모두 **동일한 sourceId**(`{playerId}_{defId}_{day}`)를
-쓴다.
+**결정**: 자동지급/캐치업 구매 모두 **동일한 sourceId**(`{playerId}_{defId}_{rotationCount}_{day}`)를
+쓴다. 키는 `attendanceSourceId()` 함수 하나로만 만든다. 인스턴스 문서를 회차마다 재사용하므로 회차
+(`rotationCount`)가 꼭 들어가야 한다 — 없으면 우편함에 남아 있는 지난 회차 우편 때문에 다음 회차의 같은
+일차가 "이미 발송됨"으로 건너뛰어진다.
 
 1. 구매 조건(위) 검증
 2. 현재 구매 횟수 기준 가격 계산
@@ -282,7 +284,9 @@ GENERAL/EVENT 모두 `(playerId, defId)`당 인스턴스 문서를 **1개만 유
   `rotationCount + 1`. `_id`는 그대로 유지된다.
 - 동시성: 리셋은 조건부 `updateOne`(필터에 `status: COMPLETED` + 리셋 직전 읽은
   `rotationCount` 값을 포함— 낙관적 락과 동일 원리)으로 처리해, 동시 로그인 레이스로
-  두 요청이 동시에 리셋을 시도해도 하나만 성공한다.
+  두 요청이 동시에 리셋을 시도해도 하나만 성공한다. 완료 처리(`status: ACTIVE` + 읽었던
+  `rotationCount`)와 출석 일차 추가(읽었던 `rotationCount`)도 조건부라, 옛 회차를 읽은 요청이 늦게
+  도착해도 새 회차를 바꾸지 못한다.
 - **리셋 직전 옛 사이클의 최종 상태(`attendedDays`/`catchupPurchaseCount`/
   `rotationCount`/기간)는 리셋되는 순간 컬렉션에서 사라진다** — 문서를 재사용하는
   구조상 불가피하며, 그 상태는 감사 로그(`log_attendance`의 `action:"reset"`)에 통째로
@@ -298,7 +302,7 @@ GENERAL/EVENT 모두 `(playerId, defId)`당 인스턴스 문서를 **1개만 유
 | 출석부 정의(시드) 등록/수정 | 동시성 이슈 거의 없음(gm_platform에서만 쓰기 발생, 시작된 def는 수정 자체를 막음). 낙관적 락 불필요 |
 
 **Mailbox 멱등키**: `sourceType: "attendance"`(GENERAL) / `"attendance_event"`(EVENT),
-`sourceId: {playerId}_{defId}_{day}` — 자동지급/캐치업 구매 공통(위 "sourceId 통일"
+`sourceId: {playerId}_{defId}_{rotationCount}_{day}` — 자동지급/캐치업 구매 공통(위 "sourceId 통일"
 참고).
 
 ## 감사 로그
