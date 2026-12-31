@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/trisakion0500/enhance-or-bust.git",
       "provider": "github",
-      "revision": "b9757f092d8940cbd14648833adea60d9338e9aa"
+      "revision": "de5749da1242efd3f75a12598f35a5ce288e4da8"
     }
   },
   "components": [
@@ -232,13 +232,13 @@
       "sources": [
         {
           "path": "src/shared-kernel/masterData/masterDataWatcher.ts",
-          "line": 45,
-          "end_line": 45
+          "line": 44,
+          "end_line": 44
         },
         {
           "path": "src/shared-kernel/masterData/masterDataWatcher.ts",
-          "line": 141,
-          "end_line": 141
+          "line": 145,
+          "end_line": 145
         },
         {
           "path": "src/index.ts",
@@ -273,8 +273,8 @@
         },
         {
           "path": "src/contexts/attendance/application/attendanceService.ts",
-          "line": 406,
-          "end_line": 406
+          "line": 420,
+          "end_line": 420
         }
       ]
     },
@@ -435,7 +435,7 @@
         "player 문서 하나에 Inventory·Economy·Progression과 전투 진행 상태(clearedStage)를 묶고 version 낙관적 락으로 갱신",
         "강화·합성·전투·뽑기는 Redis 플레이어 락(TTL 5초)으로 감싸고, 획득 실패 시 429로 즉시 거부",
         "전투 승리는 player 저장과 보상 우편 insert를 트랜잭션 하나로 묶음 — 우편을 못 넣으면 클리어도 롤백. 그 외 우편 발송은 (sourceType, sourceId) 유니크 인덱스로 중복 차단",
-        "멀티도큐먼트 트랜잭션은 전투 승리(battleStageService.ts:162)·우편 수령(mongoMailboxRepository.ts:84)·출석 캐치업 구매(attendanceService.ts:406)에만 사용"
+        "멀티도큐먼트 트랜잭션은 전투 승리(battleStageService.ts:162)·우편 수령(mongoMailboxRepository.ts:84)·출석 캐치업 구매(attendanceService.ts:420)·기획 데이터 저장(masterDataVersion.ts:62)에만 사용"
       ]
     },
     {

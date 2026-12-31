@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/trisakion0500/enhance-or-bust.git",
       "provider": "github",
-      "revision": "b9757f092d8940cbd14648833adea60d9338e9aa"
+      "revision": "de5749da1242efd3f75a12598f35a5ce288e4da8"
     }
   },
   "participants": [
@@ -35,16 +35,16 @@
         {
           "path": "src/contexts/gm/routes/gmRoutes.ts",
           "line": 666,
-          "end_line": 777
+          "end_line": 780
         },
         {
           "path": "src/shared-kernel/masterData/masterDataVersion.ts",
-          "line": 14,
-          "end_line": 15
+          "line": 60,
+          "end_line": 75
         },
         {
           "path": "src/scripts/applyMasterDataSeed.ts",
-          "line": 35,
+          "line": 30,
           "end_line": 35
         }
       ]
@@ -53,12 +53,17 @@
       "id": "mongo",
       "type": "database",
       "label": "MongoDB",
-      "sublabel": "master_* · meta · state",
+      "sublabel": "master_* · meta · system_*",
       "sources": [
         {
           "path": "src/shared-kernel/masterData/masterDataWatcher.ts",
-          "line": 39,
-          "end_line": 47
+          "line": 38,
+          "end_line": 46
+        },
+        {
+          "path": "src/shared-kernel/masterData/masterDataVersion.ts",
+          "line": 64,
+          "end_line": 66
         }
       ]
     },
@@ -70,13 +75,13 @@
       "sources": [
         {
           "path": "src/shared-kernel/masterData/masterDataWatcher.ts",
-          "line": 60,
-          "end_line": 101
+          "line": 64,
+          "end_line": 105
         },
         {
           "path": "src/shared-kernel/masterData/masterDataWatcher.ts",
-          "line": 110,
-          "end_line": 122
+          "line": 114,
+          "end_line": 126
         }
       ]
     },
@@ -84,17 +89,17 @@
       "id": "cache",
       "type": "backend",
       "label": "마스터데이터 캐시",
-      "sublabel": "reload · loadAll",
+      "sublabel": "loadAll · hasChecked",
       "sources": [
         {
           "path": "src/shared-kernel/masterData/masterDataCache.ts",
-          "line": 61,
-          "end_line": 71
+          "line": 298,
+          "end_line": 332
         },
         {
-          "path": "src/shared-kernel/masterData/masterDataCache.ts",
-          "line": 173,
-          "end_line": 180
+          "path": "src/shared-kernel/masterData/masterDataSet.ts",
+          "line": 71,
+          "end_line": 105
         }
       ]
     },
@@ -106,13 +111,13 @@
       "sources": [
         {
           "path": "src/shared-kernel/masterData/masterDataWatcher.ts",
-          "line": 140,
-          "end_line": 142
+          "line": 144,
+          "end_line": 146
         },
         {
           "path": "src/shared-kernel/masterData/masterDataWatcher.ts",
-          "line": 156,
-          "end_line": 167
+          "line": 160,
+          "end_line": 168
         },
         {
           "path": "src/config/env.ts",
@@ -125,22 +130,27 @@
   "segments": [
     {
       "from": 148,
-      "to": 368,
-      "label": "정상 — 저장 → 이벤트 → 리로드 → resume token 저장"
+      "to": 336,
+      "label": "저장 — 트랜잭션 하나"
     },
     {
-      "from": 402,
-      "to": 458,
-      "label": "콜백 실패"
+      "from": 370,
+      "to": 590,
+      "label": "반영 — 통째로 읽고 한 번에 교체"
     },
     {
-      "from": 492,
-      "to": 708,
+      "from": 624,
+      "to": 680,
+      "label": "리로드 실패"
+    },
+    {
+      "from": 714,
+      "to": 902,
       "label": "스트림 끊김 — 지수 백오프 재연결"
     },
     {
-      "from": 742,
-      "to": 926,
+      "from": 936,
+      "to": 1124,
       "label": "폴링 — 놓친 이벤트 보정"
     }
   ],
@@ -154,63 +164,108 @@
       "variant": "security"
     },
     {
-      "id": "w-write",
+      "id": "s-lock",
       "from": "writer",
       "to": "mongo",
       "y": 192,
-      "label": "master_* 저장 + meta version $inc",
+      "label": "저장 잠금 문서 $inc — 줄 세우기"
+    },
+    {
+      "id": "w-write",
+      "from": "writer",
+      "to": "mongo",
+      "y": 224,
+      "label": "행 쓰기 · 삭제 · 버전 $inc",
       "variant": "emphasis"
+    },
+    {
+      "id": "s-check",
+      "from": "writer",
+      "to": "mongo",
+      "y": 256,
+      "label": "전체를 다시 읽어 검사"
+    },
+    {
+      "id": "s-commit",
+      "from": "writer",
+      "to": "mongo",
+      "y": 288,
+      "label": "통과 → 커밋",
+      "variant": "emphasis"
+    },
+    {
+      "id": "s-reject",
+      "from": "writer",
+      "to": "gmplat",
+      "y": 320,
+      "label": "걸리면 전체 롤백 · 거부",
+      "variant": "return"
     },
     {
       "id": "w-event",
       "from": "mongo",
       "to": "watcher",
-      "y": 224,
-      "label": "change event (ns.coll)",
+      "y": 382,
+      "label": "change event (저장 1건 → 여러 건)",
       "variant": "dashed"
+    },
+    {
+      "id": "w-skip",
+      "from": "watcher",
+      "to": "cache",
+      "y": 414,
+      "label": "이미 읽은 시점이면 건너뜀"
     },
     {
       "id": "w-reload",
       "from": "watcher",
       "to": "cache",
-      "y": 256,
-      "label": "reload(content)"
+      "y": 446,
+      "label": "loadAll() (실행 1 · 대기 1)"
     },
     {
       "id": "w-find",
       "from": "cache",
       "to": "mongo",
-      "y": 288,
-      "label": "컬렉션 전체 find + meta version"
+      "y": 478,
+      "label": "snapshot 세션: 13개 컬렉션 + 버전"
     },
     {
       "id": "w-docs",
       "from": "mongo",
       "to": "cache",
-      "y": 320,
-      "label": "docs · version",
+      "y": 510,
+      "label": "같은 시점의 행 · 버전",
+      "variant": "return"
+    },
+    {
+      "id": "w-swap",
+      "from": "cache",
+      "to": "watcher",
+      "y": 542,
+      "label": "검사 통과 → 한 번에 교체",
       "variant": "return"
     },
     {
       "id": "w-token",
       "from": "watcher",
       "to": "mongo",
-      "y": 352,
-      "label": "resumeToken 저장 (이벤트마다)"
+      "y": 574,
+      "label": "리로드 성공한 이벤트의 토큰만 저장"
     },
     {
       "id": "w-fail",
       "from": "cache",
       "to": "watcher",
-      "y": 434,
-      "label": "reload 실패 → catch · 로그, 다음 이벤트 계속",
+      "y": 656,
+      "label": "기존 캐시 유지 · 로그, 토큰 저장 안 함",
       "variant": "return"
     },
     {
       "id": "d-error",
       "from": "mongo",
       "to": "watcher",
-      "y": 508,
+      "y": 726,
       "label": "스트림 오류 (연결 끊김 등)",
       "variant": "dashed"
     },
@@ -218,21 +273,21 @@
       "id": "d-loadall",
       "from": "watcher",
       "to": "cache",
-      "y": 540,
+      "y": 758,
       "label": "NonResumable이면 loadAll() 전체 재적재"
     },
     {
       "id": "d-drop",
       "from": "watcher",
       "to": "mongo",
-      "y": 572,
+      "y": 790,
       "label": "└ 재적재가 끝나면 토큰 삭제"
     },
     {
       "id": "d-rewatch",
       "from": "watcher",
       "to": "mongo",
-      "y": 604,
+      "y": 822,
       "label": "1초 → 2초 → … 60초 후 watch(resumeAfter)",
       "variant": "emphasis"
     },
@@ -240,7 +295,7 @@
       "id": "d-again",
       "from": "mongo",
       "to": "watcher",
-      "y": 636,
+      "y": 854,
       "label": "실패하면 간격 2배로 다시 예약",
       "variant": "return"
     },
@@ -248,7 +303,7 @@
       "id": "d-ok",
       "from": "mongo",
       "to": "watcher",
-      "y": 668,
+      "y": 886,
       "label": "이벤트 수신 → 백오프 리셋",
       "variant": "return"
     },
@@ -256,14 +311,14 @@
       "id": "p-meta",
       "from": "poller",
       "to": "mongo",
-      "y": 754,
+      "y": 948,
       "label": "5분마다 master_data_meta 조회"
     },
     {
       "id": "p-meta-r",
       "from": "mongo",
       "to": "poller",
-      "y": 786,
+      "y": 980,
       "label": "content별 DB version",
       "variant": "return"
     },
@@ -271,14 +326,14 @@
       "id": "p-get",
       "from": "poller",
       "to": "cache",
-      "y": 818,
+      "y": 1012,
       "label": "getVersions()"
     },
     {
       "id": "p-get-r",
       "from": "cache",
       "to": "poller",
-      "y": 850,
+      "y": 1044,
       "label": "캐시 version",
       "variant": "return"
     },
@@ -286,43 +341,55 @@
       "id": "p-reload",
       "from": "poller",
       "to": "cache",
-      "y": 882,
-      "label": "다르면 reload(content)",
+      "y": 1076,
+      "label": "하나라도 다르면 loadAll()",
       "variant": "emphasis"
     },
     {
       "id": "p-find",
       "from": "cache",
       "to": "mongo",
-      "y": 914,
-      "label": "컬렉션 전체 find + meta version"
+      "y": 1108,
+      "label": "snapshot 세션: 13개 컬렉션 + 버전"
     }
   ],
   "cards": [
     {
       "dot": "emerald",
-      "title": "수치 (코드 기준)",
+      "title": "저장 트랜잭션",
       "items": [
-        "재연결 백오프 1초에서 2배씩, 60초 상한 (masterDataWatcher.ts:112)",
-        "폴링 주기 기본 5분 — MASTER_DATA_POLL_INTERVAL_MS (env.ts:20)",
-        "감시 대상 13개 master_* 컬렉션 — DB 레벨 워처 1개, ns.coll로 구분 (masterDataContent.ts:32)"
+        "행 쓰기·삭제·버전 증가를 함께 커밋 — /gm/save-* 13개 라우트와 seed가 같은 함수를 씀 (masterDataVersion.ts:60)",
+        "맨 앞에서 공용 문서 1개를 $inc — 서로 다른 컬렉션을 저장해도 줄을 서고, 늦은 쪽은 처음부터 다시 실행 (masterDataVersion.ts:64-66)",
+        "커밋 직전 검사에 걸리면 전체 롤백 — 저장과 캐시 교체가 같은 검사 함수를 씀 (masterDataSet.ts:71)",
+        "가격과 확률을 같이 바꿀 때는 상자 비활성화 → 저장 → 활성화 순서로 — 저장 API가 달라 활성인 채로 하나씩 저장하면 새 가격과 옛 확률이 함께 쓰일 수 있음"
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "캐시 교체",
+      "items": [
+        "13개 컬렉션과 버전을 같은 시점으로 읽고, 검사를 통과하면 묶음을 한 번에 교체 — 실패하면 기존 캐시 유지 (masterDataCache.ts:323-332)",
+        "loadAll()은 동시에 1개만 실행, 대기도 1개 — 실행 중에 온 호출은 다음 1회를 함께 기다림 (masterDataCache.ts:298-311)",
+        "저장 하나가 만든 이벤트는 시각이 같아 첫 이벤트에서만 리로드하고 나머지는 건너뜀 (masterDataWatcher.ts:76)",
+        "한계: 서버가 여러 대면 서버마다 교체 시점이 조금 다를 수 있음"
       ]
     },
     {
       "dot": "amber",
       "title": "resume token의 실제 동작",
       "items": [
-        "끊김 시점이 아니라 이벤트를 처리할 때마다 저장하고, 재연결 때 그 토큰으로 resumeAfter (masterDataWatcher.ts:45, 74)",
-        "토큰이 oplog 범위를 벗어나면(NonResumable) 캐시를 전체 재적재한 뒤 토큰을 지움 — 도중에 실패하면 토큰이 남아 다음 재연결 때 다시 처리",
-        "reload가 실패한 이벤트는 토큰이 갱신되지 않지만 스트림은 계속 — 놓친 변경은 폴링이 보정"
+        "리로드가 성공한 이벤트의 토큰만 저장하고, 재연결 때 그 토큰으로 resumeAfter (masterDataWatcher.ts:44, 78)",
+        "건너뛰었거나 리로드가 실패한 이벤트는 토큰을 저장하지 않음 — 스트림은 계속되고, 놓친 변경은 폴링이 보정",
+        "토큰이 oplog 범위를 벗어나면(NonResumable) 캐시를 전체 재적재한 뒤 토큰을 지움 — 도중에 실패하면 토큰이 남아 다음 재연결 때 다시 처리"
       ]
     },
     {
-      "dot": "violet",
-      "title": "버전 관리",
+      "dot": "cyan",
+      "title": "수치 (코드 기준)",
       "items": [
-        "버전은 bumpMasterDataVersion이 $inc — /gm/save-* 13개 라우트(출석부 3종은 attendanceStore 경유)와 seed가 호출",
-        "값이 같아도 증가시키고, reload는 멱등이라 여분 리로드는 무해",
+        "재연결 백오프 1초에서 2배씩, 60초 상한 (masterDataWatcher.ts:116)",
+        "폴링 주기 기본 5분 — MASTER_DATA_POLL_INTERVAL_MS (env.ts:20)",
+        "감시 대상 13개 master_* 컬렉션 — DB 레벨 워처 1개 (masterDataContent.ts:32)",
         "폴링 자체의 실패도 catch 후 로그만 남김"
       ]
     }
