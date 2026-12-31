@@ -6,6 +6,7 @@ import { COLLECTIONS } from "../../../shared-kernel/collectionNames.js";
 import { playerActor, SYSTEM_ACTORS, writeAuditLog } from "../../../shared-kernel/auditLog.js";
 import { addDaysToDateString, daysBetweenDateStrings, todayDateString } from "../../../shared-kernel/dateUtil.js";
 import { masterDataCache } from "../../../shared-kernel/masterData/masterDataCache.js";
+import type { MasterDataView } from "../../../shared-kernel/masterData/masterDataCache.js";
 import { mongoClient } from "../../../infra/mongo.js";
 import { sendMail } from "../../mailbox/application/mailboxService.js";
 import { Mail, MAIL_EXPIRY_MS } from "../../mailbox/domain/mail.js";
@@ -95,16 +96,17 @@ export interface AttendanceStatusView {
   events: AttendanceBookView[];
 }
 
-/** 발급 시점 def/보상/캐치업가격을 스냅샷으로 굳힌다(시드 스냅샷 원칙 — def 원본이 나중에 바뀌어도 무관). */
-function buildSnapshot(def: AttendanceBookDef): AttendanceInstanceSnapshot {
+/** 발급 시점 def/보상/캐치업가격을 스냅샷으로 굳힌다(시드 스냅샷 원칙 — def 원본이 나중에 바뀌어도 무관).
+ * `masterData`는 `def`를 꺼낸 바로 그 묶음이어야 한다. */
+function buildSnapshot(def: AttendanceBookDef, masterData: MasterDataView): AttendanceInstanceSnapshot {
   return {
     name: def.name,
     durationDays: def.durationDays,
     catchupMaxCount: def.catchupMaxCount,
-    rewards: masterDataCache
+    rewards: masterData
       .getAttendanceRewards(def.defId)
       .map(r => ({ day: r.day, itemType: r.itemType, amount: r.amount, cardTemplateId: r.cardTemplateId })),
-    catchupPrices: masterDataCache.getAttendanceCatchupPrices(def.defId).map(p => ({ purchaseIndex: p.purchaseIndex, price: p.price })),
+    catchupPrices: masterData.getAttendanceCatchupPrices(def.defId).map(p => ({ purchaseIndex: p.purchaseIndex, price: p.price })),
   };
 }
 
@@ -198,14 +200,14 @@ async function grantTodayIfNeeded(
  * @returns 새로 발급/리셋된 인스턴스, 로테이션 횟수 소진/이미 진행 중/동시 로그인 레이스로
  *   처리되지 않았으면 null
  */
-async function issueInstanceIfRotationAllowed(db: Db, playerId: string, def: AttendanceBookDef, today: string): Promise<AttendanceInstance | null> {
+async function issueInstanceIfRotationAllowed(db: Db, playerId: string, def: AttendanceBookDef, masterData: MasterDataView, today: string): Promise<AttendanceInstance | null> {
   const result = await upsertInstanceForCycle(
     db,
     {
       playerId,
       defId: def.defId,
       type: def.type,
-      snapshot: buildSnapshot(def),
+      snapshot: buildSnapshot(def, masterData),
       catchupPurchaseCount: 0,
       startDate: today,
       endDate: addDaysToDateString(today, def.durationDays),
@@ -271,6 +273,8 @@ export async function processLoginAttendance(
   mailboxRepository: MailboxRepository,
 ): Promise<AttendanceLoginResult> {
   const today = todayDateString();
+  // def를 꺼낸 뒤 await를 지나 보상·가격을 꺼내므로, 그 사이 캐시가 교체돼도 섞이지 않게 묶음을 고정한다.
+  const masterData = masterDataCache.pin();
   const granted: AttendanceGrantNotice[] = [];
   let generalStarted = false;
 
@@ -282,13 +286,13 @@ export async function processLoginAttendance(
     if (today >= instance.endDate) await markInstanceCompleted(db, instance._id);
   }
 
-  const generalDef = masterDataCache.getActiveGeneralDef();
+  const generalDef = masterData.getActiveGeneralDef();
   if (
     generalDef &&
     isEligibleForDef(generalDef, playerCreatedAt, previousLastLoginAt, today) &&
     !(await findActiveGeneralInstance(db, playerId))
   ) {
-    const issued = await issueInstanceIfRotationAllowed(db, playerId, generalDef, today);
+    const issued = await issueInstanceIfRotationAllowed(db, playerId, generalDef, masterData, today);
     if (issued) {
       generalStarted = true;
       const day = await grantTodayIfNeeded(db, mailboxRepository, playerId, issued, today);
@@ -296,9 +300,9 @@ export async function processLoginAttendance(
     }
   }
 
-  for (const def of masterDataCache.getActiveEventDefs()) {
+  for (const def of masterData.getActiveEventDefs()) {
     if (!isEligibleForDef(def, playerCreatedAt, previousLastLoginAt, today)) continue;
-    const issued = await issueInstanceIfRotationAllowed(db, playerId, def, today);
+    const issued = await issueInstanceIfRotationAllowed(db, playerId, def, masterData, today);
     if (issued) {
       const day = await grantTodayIfNeeded(db, mailboxRepository, playerId, issued, today);
       if (day !== null) granted.push({ defId: issued.defId, type: issued.type, day });

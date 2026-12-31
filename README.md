@@ -18,7 +18,7 @@
 - **핵심 기술**: Node.js 22 + Express + TypeScript · MongoDB(낙관적 락 + 멀티도큐먼트
   트랜잭션 + Change Streams) · Redis(세션/분산 락) · 바닐라 JavaScript
 - **정량 현황**: 8개 바운디드 컨텍스트, API 엔드포인트 58개(GM 연동 37개, `/health` 포함),
-  테스트 179개(CI 기준 통과 177 · 건너뜀 2 — coupon_platform 실서버가 필요한 쿠폰 테스트, 2026-12-28 기준)
+  테스트 205개(CI 기준 통과 203 · 건너뜀 2 — coupon_platform 실서버가 필요한 쿠폰 테스트, 2026-12-31 기준)
 - **기술적 강조점**: Redis 짧은 TTL 락으로 낙관적 락 재시도 폭주 방지 · `(sourceType,
   sourceId)` 유니크 인덱스 기반 우편 멱등 발송 · 마스터 데이터 Change Stream + 폴링
   이중 안전망 · 스케일아웃 대비 로그 파일 인스턴스 suffix
@@ -113,16 +113,20 @@ MongoDB의 낙관적 락/트랜잭션/Change Streams를 실전처럼 써볼 핑�
   한다.
 - **왜 어려웠는가**: MongoDB Change Streams는 at-most-once push라 콜백 처리 오류나
   connection 끊김으로 이벤트를 놓칠 수 있다 — "리로드가 안 됐는데 아무도 모르는" 상황이
-  가장 위험하다.
+  가장 위험하다. 또 상자 가격과 확률처럼 함께 맞아야 하는 값이 서로 다른 컬렉션에 있어, 하나씩
+  교체하면 새 가격과 옛 확률이 섞이는 순간이 생긴다.
 - **어떻게 해결했는가**: 콜백을 try/catch로 감싸 이벤트 하나의 처리 실패가 스트림
   전체를 죽이지 않게 한다. resume token은 끊긴 시점이 아니라 이벤트를 처리할 때마다
   저장해 두고, 연결이 끊기면 지수 백오프(1초→2초→4초...60초 상한)로 재시도 폭주를 막으며
   마지막 토큰부터 이어 받는다. 재연결 자체가 실패해도 다시 예약하므로 DB가 오래 끊겨도
   서버는 종료되지 않는다. 토큰이 oplog 보존 범위를 벗어나 재개할 수 없으면(NonResumable)
   마스터 데이터 13개 컬렉션을 전부 재적재하고 토큰을 지운 뒤 다시 구독한다. 그리고 별도로, 각 컨텐츠의 DB 버전과 캐시 버전을 주기적으로 비교하는 폴링을
-  fallback으로 둔다(Change Streams가 주 채널, 폴링은 유실 감지용 안전망).
+  fallback으로 둔다(Change Streams가 주 채널, 폴링은 유실 감지용 안전망). 섞임은 저장과 읽기 양쪽에서
+  막는다 — 저장은 행/삭제/버전 증가를 트랜잭션 하나로 묶고, 서버는 13개 컬렉션을 snapshot 세션으로
+  같은 시점에 읽어 검사한 뒤 참조 하나를 바꿔 통째로 교체한다. 검사에 걸리면 기존 데이터를 계속 쓴다.
 - **결과**: Change Stream이 정상일 때는 즉시 반영되고, 어떤 이유로든 이벤트를 놓쳐도
-  최악의 경우 폴링 주기(기본 5분) 안에는 항상 다시 맞춰진다. 상세: [`docs/04_DATA_MODEL.md`](docs/04_DATA_MODEL.md),
+  최악의 경우 폴링 주기(기본 5분) 안에는 항상 다시 맞춰진다(서버가 여러 대면 서버마다 교체
+  시점은 조금 다를 수 있다). 상세: [`docs/04_DATA_MODEL.md`](docs/04_DATA_MODEL.md),
   [시퀀스 다이어그램](https://trisakion0500.github.io/enhance-or-bust/diagrams/sequence-masterdata-hotreload.html)
 
 ---

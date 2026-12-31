@@ -75,7 +75,8 @@ changeStream)` 풀 방식으로 전환(`consumeChangeStream()` 함수). `for awa
 루프가 에러로 오인해 재연결을 시도하지 않도록 `stopping` 플래그를 추가했다.
 
 상세 코드는 `src/shared-kernel/masterData/masterDataWatcher.ts`의
-`consumeChangeStream()` 참고.
+`consumeChangeStream()` 참고. (2026-12-31부터는 컬렉션별 `reload()` 대신 전체를 한 번에 교체하는
+`loadAll()`을 부르고, 이미 읽은 시점의 이벤트는 건너뛴다. 백프레셔는 그대로다.)
 
 ---
 

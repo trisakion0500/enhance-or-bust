@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { AddressInfo } from "node:net";
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
+import type { Db } from "mongodb";
 import { Card } from "../../player/domain/card.js";
 import { config } from "../../../config/env.js";
 import { Economy } from "../../player/domain/economy.js";
@@ -18,6 +19,8 @@ import { MongoPlayerRepository } from "../../player/infrastructure/mongoPlayerRe
 import { connectRedis, redisClient } from "../../../infra/redis.js";
 import { createSession } from "../../auth/infrastructure/sessionStore.js";
 import { createServer } from "../../../server.js";
+import { ensureAllIndexes } from "../../../ensureIndexes.js";
+import { applyMasterDataSeed } from "../../../scripts/applyMasterDataSeed.js";
 import { sendMail } from "../application/mailboxService.js";
 
 /**
@@ -243,12 +246,14 @@ test("인벤토리가 상한 바로 아래일 때 카드 1장 수령은 상한�
   }
 });
 
-// 원형 등록은 테스트용 로그 DB의 같은 이름 컬렉션에 하고 캐시만 거기서 다시 읽는다 — 메인 DB의
-// 카드 원형은 병렬로 도는 gmRoutes 테스트가 전체 교체로 저장해서, 여기서 넣으면 서로 간섭한다.
+// 원형 등록은 테스트용 로그 DB에 이름을 달리한 기획 데이터 한 벌을 만들어서 하고 캐시만 거기서 다시
+// 읽는다 — 메인 DB의 카드 원형은 병렬로 도는 gmRoutes 테스트가 전체 교체로 저장해서, 여기서 넣으면
+// 서로 간섭한다.
 test("없는 카드 원형이 든 쿠폰 우편은 409/7006으로 거부되고, 원형을 등록하면 수령된다", async () => {
   const { playerId, cookie } = await createTestPlayer();
   const missingTemplateId = `mailbox-test-${randomUUID()}`;
-  const templates = mongoLogClient.db(config.mongoAppDatabaseLog).collection(COLLECTIONS.MASTER_CARD_TEMPLATES);
+  const logDb = mongoLogClient.db(config.mongoAppDatabaseLog);
+  const isolatedDb: Db = Object.create(logDb, { collection: { value: (name: string) => logDb.collection(`mailbox_test_${name}`) } });
   const getMeStatus = async () => (await fetch(`${baseUrl}/player/me`, { headers: { Cookie: cookie } })).status;
   try {
     await sendMail(playerId, "쿠폰 보상", { gold: 50, cardTemplateIds: ["N_01", missingTemplateId] }, "coupon", randomUUID(), playerActor(playerId), mailboxRepository);
@@ -265,8 +270,10 @@ test("없는 카드 원형이 든 쿠폰 우편은 409/7006으로 거부되고, 
     assert.equal(before!.inventory.length, 1);
     assert.equal((await mailboxRepository.findById(mailId))!.claimedAt, null);
 
-    await templates.insertMany(["N_01", missingTemplateId].map(templateId => ({ templateId, grade: "N", element: "fire", baseAttack: 10, baseHp: 50 })));
-    await masterDataCache.reload(mongoLogClient.db(config.mongoAppDatabaseLog), COLLECTIONS.MASTER_CARD_TEMPLATES);
+    await ensureAllIndexes(isolatedDb, logDb);
+    await applyMasterDataSeed(isolatedDb);
+    await isolatedDb.collection(COLLECTIONS.MASTER_CARD_TEMPLATES).insertOne({ templateId: missingTemplateId, grade: "N", element: "fire", baseAttack: 10, baseHp: 50 });
+    await masterDataCache.loadAll(isolatedDb);
 
     const claimed = await claimMail(mailId, cookie);
     assert.equal(claimed.res.status, 200);
@@ -275,8 +282,8 @@ test("없는 카드 원형이 든 쿠폰 우편은 409/7006으로 거부되고, 
     assert.deepEqual(after!.inventory.map(card => card.templateId), ["N_01", "N_01", missingTemplateId]);
     assert.equal(await getMeStatus(), 200);
   } finally {
-    await templates.deleteMany({ templateId: { $in: ["N_01", missingTemplateId] } });
-    await masterDataCache.reload(mongoClient.db(process.env.MONGO_APP_DATABASE), COLLECTIONS.MASTER_CARD_TEMPLATES);
+    for (const { name } of await logDb.listCollections({ name: /^mailbox_test_/ }, { nameOnly: true }).toArray()) await logDb.dropCollection(name);
+    await masterDataCache.loadAll(mongoClient.db(process.env.MONGO_APP_DATABASE));
     await deleteTestPlayer(playerId);
   }
 });
