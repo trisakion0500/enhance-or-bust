@@ -761,8 +761,8 @@ insert가 false면 예외를 던져 골드 차감까지 롤백한다.
   쓰기 컬렉션(`player`, `player_mailbox`, `player_coupon`, `player_attendance` — 전부
   `player`/`player_*`)과 구분한다. 게임 콘텐츠도 플레이어 데이터도 아닌 서버
   내부 운영 상태(Change Stream resume token, 배치 중복실행 방지 마커 등)는 `system_`
-  프리픽스로 별도 구분한다(`system_change_stream_state`, `system_batch_runs`) — 세
-  카테고리(콘텐츠/플레이어/시스템)를 프리픽스만 보고 바로 구분할 수 있게 하기 위함
+  프리픽스로 별도 구분한다(`system_change_stream_state`, `system_batch_runs`,
+  `system_master_data_save_lock`) — 세 카테고리(콘텐츠/플레이어/시스템)를 프리픽스만 보고 바로 구분할 수 있게 하기 위함
 - 모든 컬렉션명은 `shared-kernel/collectionNames.ts`의 `COLLECTIONS` 상수로만 참조한다 —
   Redis 키를 `redisKeys.ts` 빌더 함수로 모으는 것과 동일한 원칙("Redis 용도" 절 참고).
   호출부마다 문자열 리터럴을 흩어두면 오타가 나도 타입체커가 못 잡고 컬렉션명을 바꿀 때도
@@ -775,9 +775,30 @@ insert가 false면 예외를 던져 골드 차감까지 롤백한다.
   형태의 데이터가 생기면 배열로 내장하지 않고 이 패턴(전용 컬렉션 + 부모 ID를 포함한
   자연키)을 따른다
 - 서버 기동 시 전체를 메모리에 로드하는 싱글톤 캐시 구조
+- **저장은 트랜잭션 하나** — 저장 API 13종과 시드는 `masterDataVersion.ts`의
+  `withMasterDataTransaction()`으로 행 쓰기/삭제/버전 증가를 함께 커밋한다
+  - 첫 단계에서 `system_master_data_save_lock` 문서 하나를 `$inc`해 저장끼리 줄을 세운다. 서로 다른
+    컬렉션을 쓰는 두 저장이 각자 옛 상태로 검사를 통과하고 둘 다 커밋되는 것을 막는다
+  - 다른 컬렉션 존재 확인과 삭제 참조 검사는 캐시가 아니라 같은 트랜잭션의 DB 조회로 한다
+  - 트랜잭션 안에서는 `Promise.all`로 병렬 실행하지 않는다(여러 행은 `upsertMasterDataRows()`의 bulkWrite)
+- **캐시는 통째로 교체** — `masterDataCache.loadAll()`이 13개 컬렉션과 `master_data_meta`를 snapshot 세션으로
+  같은 시점에 읽고, 검사까지 통과하면 참조 하나를 바꿔 한 번에 교체한다. 컬렉션 하나만 교체하는
+  경로는 두지 않는다. 읽기나 검사가 실패하면 기존 캐시를 그대로 쓰고 에러 로그를 남긴다(서버
+  기동 중 실패는 기동 실패)
+  - 동시에 1개만 실행하고 대기는 최대 1개다. 겹치면 늦게 끝난 옛 데이터가 새 데이터를 덮을 수 있어서다
+  - 함께 맞아야 하는 값을 여러 번 나눠 꺼내는데 그 사이에 `await`가 있으면, 작업 시작 때
+    `masterDataCache.pin()`으로 묶음을 한 번만 꺼내 끝까지 쓴다(`processLoginAttendance()`)
+- **검사 함수는 하나** — `masterDataSet.ts`의 `findMasterDataProblems()`를 저장(커밋 직전)과 캐시 교체가 같이
+  쓴다. 활성 상자의 확률/풀이 완전한지, 확률/풀/스테이지 드랍 행이 가리키는 상자/스테이지/카드
+  원형이 있는지 본다. 저장이 걸리면 전체를 롤백하고 `GM.VALIDATION_FAILED`로 답하며, 어느 상자가 왜
+  틀렸는지는 서버 로그의 진단 정보에 남는다. 비활성 상자는 비어 있어도 되고, 여러 단계로 나눠
+  저장하는 출석부는 검사하지 않는다
 - 리로드는 MongoDB Change Streams로 처리. 컬렉션마다 워처를 두지 않고 DB 레벨
-  Change Stream 워처 1개로 전체 감시 → `event.ns.coll`로 컨텐츠 구분 후 해당
-  리로드 핸들러만 실행
+  Change Stream 워처 1개로 전체 감시하며, 어느 컬렉션이 바뀌든 `loadAll()` 하나로 처리한다
+  - 이벤트는 `for await`로 하나씩 처리한다(백프레셔). 이미 읽은 시점(`clusterTime`)까지의 이벤트는 건너뛰어,
+    저장 하나가 이벤트 수백 건을 만들어도 리로드는 한 번만 한다
+  - resume token은 그 이벤트를 반영한 리로드가 성공한 뒤에만 저장한다
+- 한계: 이 보장은 서버 한 대 안에서만 성립한다. 서버가 여러 대면 서버마다 교체 시점이 조금 다를 수 있다
 - 버전은 컨텐츠(컬렉션)마다 독립적으로 관리함. 여러 컨텐츠의 버전을 하나의 합성 버전
   문자열로 합치지 않음 (결합도만 높아지고 실익 없음)
   - DB 버전은 별도 `master_data_meta` 컬렉션(`{content, version}` 1문서씩, 쓰기 시 `$inc`)에만
@@ -790,7 +811,7 @@ insert가 false면 예외를 던져 골드 차감까지 롤백한다.
     이벤트를 정상 수신하면 백오프를 리셋. 재연결 자체나 토큰 만료 처리가 실패해도 로그를
     남기고 다시 예약한다(서버 기동 중의 최초 실패만 그대로 던져 기동을 중단)
   - 주기적 폴링(예: 수 분 간격)으로 각 컨텐츠의 DB 버전과 메모리 캐시 버전을
-    비교해 어긋나면 강제 리로드 (Change Streams가 주 채널, 폴링은 fallback)
+    비교해 하나라도 어긋나면 같은 `loadAll()`로 강제 리로드 (Change Streams가 주 채널, 폴링은 fallback)
 
 ## 테스트 전략 (확정)
 

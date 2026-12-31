@@ -132,7 +132,6 @@ afterEach(async () => {
 });
 
 test("재연결이 연속으로 실패해도 1초부터 2배씩 최대 60초 간격으로 재시도하고, 성공하면 이벤트를 다시 받는다", async () => {
-  const reload = mock.method(masterDataCache, "reload", async () => {});
   await watcher.startMasterDataWatch(fake.db);
   fake.findOne.mock.mockImplementation(down);
   fake.streams[0]!.fail(new Error("스트림 끊김"));
@@ -149,13 +148,28 @@ test("재연결이 연속으로 실패해도 1초부터 2배씩 최대 60초 간
 
   fake.streams[1]!.emit({ _id: "새 토큰", ns: { coll: "master_grade_configs" } });
   await flush();
-  assert.equal(reload.mock.callCount(), 1);
+  assert.equal(loadAll.mock.callCount(), 1);
   assert.equal(fake.updateOne.mock.callCount(), 1);
 
   // 이벤트를 받았으므로 다음에 끊기면 다시 1초부터 시작한다.
   fake.streams[1]!.fail(new Error("스트림 끊김"));
   await flush();
   await assertReconnectAfter(1000);
+});
+
+test("리로드가 실패한 이벤트의 토큰은 저장하지 않고, 다음 이벤트의 리로드가 성공하면 그 토큰을 저장한다", async () => {
+  await watcher.startMasterDataWatch(fake.db);
+  loadAll.mock.mockImplementation(down);
+  fake.streams[0]!.emit({ _id: "실패한 토큰", ns: { coll: "master_grade_configs" } });
+  await flush();
+  assert.equal(loadAll.mock.callCount(), 1);
+  assert.equal(fake.updateOne.mock.callCount(), 0);
+
+  loadAll.mock.mockImplementation(async () => {});
+  fake.streams[0]!.emit({ _id: "성공한 토큰", ns: { coll: "master_grade_configs" } });
+  await flush();
+  assert.equal(loadAll.mock.callCount(), 2);
+  assert.deepEqual(fake.updateOne.mock.calls.map(call => (call.arguments as unknown[])[1]), [{ $set: { resumeToken: "성공한 토큰" } }]);
 });
 
 test("토큰 만료 처리 중 loadAll이 실패하면 토큰을 남기고 다음 재연결을 예약한다", async () => {

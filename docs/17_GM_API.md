@@ -183,6 +183,19 @@ UUID 형식이 아님), 10002(playerId 없음), 10004(같은 멱등 키로 플�
 **에러**: 대부분 파라미터가 없어 검증 실패 경로 자체가 없다. `get-attendance-rewards`/
 `get-attendance-catchup-prices`만 `defId`를 문자열이 아닌 값으로 보내면 10000으로 거부된다.
 
+### 마스터 데이터 저장 공통 규칙
+
+아래의 저장 API 13종(출석부 3종 포함)에 모두 적용된다.
+
+- 행 쓰기, 삭제, 버전 증가가 트랜잭션 하나다. 도중에 실패하면 아무것도 바뀌지 않는다.
+- 동시에 온 저장은 하나씩 차례로 처리한다.
+- 커밋 직전에 기획 데이터 전체를 검사한다. 활성 랜덤박스의 확률/풀이 완전한지, 확률/풀/스테이지 카드
+  드랍 행이 가리키는 상자·스테이지·카드 원형이 있는지 본다. 걸리면 전체를 롤백하고 10000으로
+  거부한다. 어느 상자가 왜 틀렸는지는 응답이 아니라 서버 로그의 진단 정보(`problems`)에 남는다.
+  이번에 저장한 컬렉션이 아니라 원래 있던 다른 문제 때문에 거부될 수도 있다.
+- 서버는 13종을 같은 시점으로 읽어 한 번에 교체한다. 읽기나 검사가 실패하면 기존 데이터를 계속
+  쓴다. 서버가 여러 대면 서버마다 교체 시점이 조금 다를 수 있다.
+
 ### 카드 원형 저장
 
 `POST /gm/save-card-templates` — gm_platform EDITABLE_GRID(`response_view_type=3`)에서
@@ -397,6 +410,17 @@ templateId)` 중복, 존재하지 않는 stageId/templateId 참조)
 화면 메뉴도 4개). `data` 배열을 각 컬렉션의 **최종 상태**로 취급하는 전체 교체 방식은
 공통이다.
 
+**저장 순서**: 활성(`isActive: true`) 상자는 항상 뽑을 수 있는 상태여야 하므로, 아래 순서를 지킨다.
+
+- 새 상자: 비활성으로 정의 등록 → 확률/풀 저장 → 활성화
+- 가격과 확률/풀을 같이 바꿀 때: 상자 비활성화 → 가격·확률/풀 저장 → 활성화. 가격과 확률은 저장 API가
+  달라서, 활성인 채로 하나씩 저장하면 그 사이의 뽑기에 새 가격과 옛 확률이 함께 쓰인다
+
+활성 상자에 대한 조건(어기면 저장 전체가 거부된다, 아래 "마스터 데이터 저장 공통 규칙"):
+
+- 등급비율 상자: 확률 행이 있고 합이 100이며, 확률이 0보다 큰 등급마다 카드 원형이 1개 이상 있다
+- 커스텀 상자: 풀이 비어 있지 않고 가중치 합이 0보다 크며, 풀의 카드 원형이 모두 있다
+
 #### `POST /gm/save-random-box-grade-rate-def`
 
 등급비율 상자 정의(`master_random_box_grade_rate_def`)를 저장한다. 카드 원형과 동일한 전체
@@ -418,7 +442,7 @@ templateId)` 중복, 존재하지 않는 stageId/templateId 참조)
 **응답**: `{ "result": 0, "message": "OK", "data": [ { "boxId", "name", "diamondCost", "isActive" }, ... ] }`
 (저장 후 `master_random_box_grade_rate_def` 전체)
 
-**에러**: 10000(행 형식 오류, boxId 중복), 10003(삭제 후보를 등급별 확률이 아직 참조 중)
+**에러**: 10000(행 형식 오류, boxId 중복, 확률이 준비되지 않은 상자를 활성으로 저장), 10003(삭제 후보를 등급별 확률이 아직 참조 중)
 
 #### `POST /gm/save-random-box-grade-rate`
 
@@ -448,7 +472,7 @@ templateId)` 중복, 존재하지 않는 stageId/templateId 참조)
 (저장 후 `master_random_box_grade_rate` 전체)
 
 **에러**: 10000(행 형식 오류, `(boxId, grade)` 중복, 존재하지 않는 boxId 참조, boxId별 rate
-합이 100이 아님)
+합이 100이 아님, 활성 상자의 확률을 비움, 카드 원형이 없는 등급에 확률을 줌)
 
 #### `POST /gm/save-random-box-custom-def`
 
@@ -468,7 +492,7 @@ templateId)` 중복, 존재하지 않는 stageId/templateId 참조)
 **응답**: `{ "result": 0, "message": "OK", "data": [ { "boxId", "name", "diamondCost", "isActive" }, ... ] }`
 (저장 후 `master_random_box_custom_def` 전체)
 
-**에러**: 10000(행 형식 오류, boxId 중복), 10003(삭제 후보를 원형별 가중치가 아직 참조 중)
+**에러**: 10000(행 형식 오류, boxId 중복, 풀이 준비되지 않은 상자를 활성으로 저장), 10003(삭제 후보를 원형별 가중치가 아직 참조 중)
 
 #### `POST /gm/save-random-box-custom-pool`
 
@@ -493,7 +517,8 @@ templateId)` 중복, 존재하지 않는 stageId/templateId 참조)
 **응답**: `{ "result": 0, "message": "OK", "data": [ { "boxId", "templateId", "weight" }, ... ] }`
 (저장 후 `master_random_box_custom_pool` 전체)
 
-**에러**: 10000(행 형식 오류, `(boxId, templateId)` 중복, 존재하지 않는 boxId/templateId 참조)
+**에러**: 10000(행 형식 오류, `(boxId, templateId)` 중복, 존재하지 않는 boxId/templateId 참조, 활성 상자의
+풀을 비움)
 
 ### 출석부 저장 (3단계)
 

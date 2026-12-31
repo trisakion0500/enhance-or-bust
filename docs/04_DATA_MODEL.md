@@ -138,7 +138,8 @@ player_attendance/{instanceId}
 `master_random_box_custom_def`/`master_random_box_custom_pool` —
 컨텐츠별 별도 컬렉션. 버전은 문서마다 두지 않고 컨텐츠 단위로 `master_data_meta`
 (`{content, version}` 1문서씩)에서만 관리한다. 서버는 전체를 메모리 싱글톤 캐시로
-로드하고, Change Stream(주 채널) + 주기적 폴링(fallback)으로 리로드한다. 13종 모두
+로드하고, Change Stream(주 채널) + 주기적 폴링(fallback)으로 리로드한다. 리로드는 13종을 같은
+시점으로 읽어 검사한 뒤 한 번에 교체하고, 저장은 행/삭제/버전 증가를 트랜잭션 하나로 묶는다. 13종 모두
 `npm run seed`(`seedMasterData.ts`) 외에 gm_platform 저장 API로도 쓰인다(`17_GM_API.md`).
 
 ## 시스템 상태 (`system_` 프리픽스, 콘텐츠도 플레이어 데이터도 아님)
@@ -146,6 +147,7 @@ player_attendance/{instanceId}
 - `system_change_stream_state` — 마스터 데이터 워처의 resume token(단일 문서)
 - `system_batch_runs` — 배치 중복 실행 방지 마커(`{jobName}:{period}`를 `_id`로 유니크
   삽입)
+- `system_master_data_save_lock` — 마스터 데이터 저장 트랜잭션을 한 줄로 세우는 문서 1개
 
 ## 로그 DB (`enhance_or_bust_log`)
 

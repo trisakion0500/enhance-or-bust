@@ -51,6 +51,8 @@ export const COLLECTIONS = {
   // 메인 게임 DB — 서버 내부 운영 상태
   SYSTEM_BATCH_RUNS: "system_batch_runs",
   SYSTEM_CHANGE_STREAM_STATE: "system_change_stream_state",
+  // 마스터 데이터 저장 트랜잭션을 한 줄로 세우는 문서 1개(masterDataVersion.ts)
+  SYSTEM_MASTER_DATA_SAVE_LOCK: "system_master_data_save_lock",
 
   // 로그 DB — 감사 로그(컨텐츠별 분리, CLAUDE.md "감사 로그 / DAU 정책" 절)
   LOG_AUTH: "log_auth",

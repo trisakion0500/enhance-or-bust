@@ -36,8 +36,9 @@ export async function ensureAttendanceIndexes(db: Db): Promise<void> {
 // 이 함수들을 호출한다. 읽기는 매 요청 DB를 조회하지 않고 masterDataCache의 getter(getAttendanceBookDef/
 // getActiveGeneralDef/getActiveEventDefs/getAttendanceRewards/getAttendanceCatchupPrices)를
 // 쓴다 — Change Stream/폴링이 이 쓰기를 자동으로 캐시에 반영한다(masterDataWatcher.ts는
-// 쓰기 주체와 무관하게 event.ns.coll만 본다). 쓰기 후에는 반드시 `bumpMasterDataVersion()`도
-// 같이 불러야 폴링 폴백이 정상 동작한다(Change Stream 이벤트가 유실된 경우의 안전망).
+// 쓰기 주체와 무관하게 event.ns.coll만 본다). 쓰기 함수는 `bumpMasterDataVersion()`까지 함께 부르며
+// (Change Stream 이벤트가 유실된 경우 폴링이 버전으로 따라잡는다), 아래 함수들의 `session`은 전부
+// `withMasterDataTransaction()`이 넘겨주는 트랜잭션 세션이다.
 
 /**
  * 출석부 정의를 등록하거나(신규 defId) 갱신한다(기존 defId, 아직 시작 전인 def에 한해
@@ -45,65 +46,65 @@ export async function ensureAttendanceIndexes(db: Db): Promise<void> {
  * 아니다 — 호출부(gm 라우트/서비스)가 먼저 검증한 뒤에만 불러야 한다.
  * @param db 메인 앱 DB 핸들
  * @param input 등록/갱신할 출석부 정의(내부 PK/생성·수정 시각 제외)
+ * @param session 마스터 데이터 저장 트랜잭션
  * @author trisakion
  */
-export async function upsertBookDef(db: Db, input: Omit<AttendanceBookDef, "_id" | "createdAt" | "updatedAt">): Promise<void> {
+export async function upsertBookDef(db: Db, input: Omit<AttendanceBookDef, "_id" | "createdAt" | "updatedAt">, session: ClientSession): Promise<void> {
   const now = new Date();
   await db.collection<AttendanceBookDef>(COLLECTIONS.MASTER_ATTENDANCE_DEFS).updateOne(
     { defId: input.defId },
     { $set: { ...input, updatedAt: now }, $setOnInsert: { _id: randomUUID(), createdAt: now } },
-    { upsert: true },
+    { upsert: true, session },
   );
-  await bumpMasterDataVersion(db, COLLECTIONS.MASTER_ATTENDANCE_DEFS);
+  await bumpMasterDataVersion(db, COLLECTIONS.MASTER_ATTENDANCE_DEFS, session);
 }
 
 /**
  * defId의 보상 행 전체를 교체한다(부분 patch 아님 — gm_platform 저장은 항상 "이 defId의
- * 날짜별 보상 구성 전체"를 한 번에 저장하는 단위). 삭제+삽입 두 단계라 원자적이지 않지만,
- * 이 컬렉션은 gm_platform에서만 저빈도로 쓰기 때문에(문서 "원자성/트랜잭션 전략" 표) 세션
- * 트랜잭션을 쓰지 않는다.
- * ponytail: 저빈도 쓰기라 트랜잭션 생략, 동시 저장 충돌이 실사용에서 문제되면 session으로 감싼다.
+ * 날짜별 보상 구성 전체"를 한 번에 저장하는 단위). 삭제+삽입 두 단계라 트랜잭션 안에서만 부른다.
  * @param db 메인 앱 DB 핸들
  * @param defId 대상 출석부
  * @param rows 새로 저장할 날짜별 보상 행 전체(기존 행은 전부 삭제 후 교체)
+ * @param session 마스터 데이터 저장 트랜잭션
  * @author trisakion
  */
-export async function replaceRewardRows(db: Db, defId: string, rows: Array<Omit<AttendanceReward, "_id" | "defId">>): Promise<void> {
+export async function replaceRewardRows(db: Db, defId: string, rows: Array<Omit<AttendanceReward, "_id" | "defId">>, session: ClientSession): Promise<void> {
   const collection = db.collection<AttendanceReward>(COLLECTIONS.MASTER_ATTENDANCE_REWARDS);
-  await collection.deleteMany({ defId });
-  if (rows.length > 0) await collection.insertMany(rows.map(row => ({ ...row, _id: randomUUID(), defId })));
-  await bumpMasterDataVersion(db, COLLECTIONS.MASTER_ATTENDANCE_REWARDS);
+  await collection.deleteMany({ defId }, { session });
+  if (rows.length > 0) await collection.insertMany(rows.map(row => ({ ...row, _id: randomUUID(), defId })), { session });
+  await bumpMasterDataVersion(db, COLLECTIONS.MASTER_ATTENDANCE_REWARDS, session);
 }
 
 /**
- * @see replaceRewardRows 동일 원칙(전체 교체, 저빈도 쓰기라 트랜잭션 생략)
+ * @see replaceRewardRows 동일 원칙(전체 교체)
  * @param db 메인 앱 DB 핸들
  * @param defId 대상 출석부
  * @param rows 새로 저장할 캐치업 회차별 가격 행 전체(기존 행은 전부 삭제 후 교체)
+ * @param session 마스터 데이터 저장 트랜잭션
  * @author trisakion
  */
-export async function replaceCatchupPriceRows(db: Db, defId: string, rows: Array<Omit<AttendanceCatchupPrice, "_id" | "defId">>): Promise<void> {
+export async function replaceCatchupPriceRows(db: Db, defId: string, rows: Array<Omit<AttendanceCatchupPrice, "_id" | "defId">>, session: ClientSession): Promise<void> {
   const collection = db.collection<AttendanceCatchupPrice>(COLLECTIONS.MASTER_ATTENDANCE_CATCHUP_PRICES);
-  await collection.deleteMany({ defId });
-  if (rows.length > 0) await collection.insertMany(rows.map(row => ({ ...row, _id: randomUUID(), defId })));
-  await bumpMasterDataVersion(db, COLLECTIONS.MASTER_ATTENDANCE_CATCHUP_PRICES);
+  await collection.deleteMany({ defId }, { session });
+  if (rows.length > 0) await collection.insertMany(rows.map(row => ({ ...row, _id: randomUUID(), defId })), { session });
+  await bumpMasterDataVersion(db, COLLECTIONS.MASTER_ATTENDANCE_CATCHUP_PRICES, session);
 }
 
 /**
  * 한 출석부의 특정 일차 보상 행만 교체한다(gm_platform이 하루 단위 입력칸으로 저장하는 경로 —
- * 다른 일차 행은 건드리지 않는다). 삭제+삽입이라 원자적이진 않지만 저빈도 쓰기라 트랜잭션을
- * 쓰지 않는다(`replaceRewardRows()`와 동일 사유).
+ * 다른 일차 행은 건드리지 않는다).
  * @param db 메인 앱 DB 핸들
  * @param defId 대상 출석부
  * @param day 교체할 일차(1-based)
  * @param rows 그 일차의 새 보상 행 전체(빈 배열이면 그 일차 보상 삭제)
+ * @param session 마스터 데이터 저장 트랜잭션
  * @author trisakion
  */
-export async function replaceRewardRowsForDay(db: Db, defId: string, day: number, rows: Array<Omit<AttendanceReward, "_id" | "defId" | "day">>): Promise<void> {
+export async function replaceRewardRowsForDay(db: Db, defId: string, day: number, rows: Array<Omit<AttendanceReward, "_id" | "defId" | "day">>, session: ClientSession): Promise<void> {
   const collection = db.collection<AttendanceReward>(COLLECTIONS.MASTER_ATTENDANCE_REWARDS);
-  await collection.deleteMany({ defId, day });
-  if (rows.length > 0) await collection.insertMany(rows.map(row => ({ ...row, _id: randomUUID(), defId, day })));
-  await bumpMasterDataVersion(db, COLLECTIONS.MASTER_ATTENDANCE_REWARDS);
+  await collection.deleteMany({ defId, day }, { session });
+  if (rows.length > 0) await collection.insertMany(rows.map(row => ({ ...row, _id: randomUUID(), defId, day })), { session });
+  await bumpMasterDataVersion(db, COLLECTIONS.MASTER_ATTENDANCE_REWARDS, session);
 }
 
 /**
@@ -113,15 +114,16 @@ export async function replaceRewardRowsForDay(db: Db, defId: string, day: number
  * @param defId 대상 출석부
  * @param purchaseIndex 구매 회차(1-based)
  * @param price 골드 가격
+ * @param session 마스터 데이터 저장 트랜잭션
  * @author trisakion
  */
-export async function upsertCatchupPriceRow(db: Db, defId: string, purchaseIndex: number, price: number): Promise<void> {
+export async function upsertCatchupPriceRow(db: Db, defId: string, purchaseIndex: number, price: number, session: ClientSession): Promise<void> {
   await db.collection<AttendanceCatchupPrice>(COLLECTIONS.MASTER_ATTENDANCE_CATCHUP_PRICES).updateOne(
     { defId, purchaseIndex },
     { $set: { price }, $setOnInsert: { _id: randomUUID() } },
-    { upsert: true },
+    { upsert: true, session },
   );
-  await bumpMasterDataVersion(db, COLLECTIONS.MASTER_ATTENDANCE_CATCHUP_PRICES);
+  await bumpMasterDataVersion(db, COLLECTIONS.MASTER_ATTENDANCE_CATCHUP_PRICES, session);
 }
 
 /**
@@ -129,22 +131,24 @@ export async function upsertCatchupPriceRow(db: Db, defId: string, purchaseIndex
  * 방금 쓴 값이 아직 없을 수 있다).
  * @param db 메인 앱 DB 핸들
  * @param defId 대상 출석부
+ * @param session 마스터 데이터 저장 트랜잭션
  * @returns 그 출석부의 보상 행 전체(day 오름차순)
  * @author trisakion
  */
-export async function findRewardRows(db: Db, defId: string): Promise<AttendanceReward[]> {
-  return db.collection<AttendanceReward>(COLLECTIONS.MASTER_ATTENDANCE_REWARDS).find({ defId }).sort({ day: 1 }).toArray();
+export async function findRewardRows(db: Db, defId: string, session: ClientSession): Promise<AttendanceReward[]> {
+  return db.collection<AttendanceReward>(COLLECTIONS.MASTER_ATTENDANCE_REWARDS).find({ defId }, { session }).sort({ day: 1 }).toArray();
 }
 
 /**
  * @see findRewardRows 동일 사유(저장 직후 응답용 DB 직접 조회)
  * @param db 메인 앱 DB 핸들
  * @param defId 대상 출석부
+ * @param session 마스터 데이터 저장 트랜잭션
  * @returns 그 출석부의 캐치업 가격 행 전체(purchaseIndex 오름차순)
  * @author trisakion
  */
-export async function findCatchupPriceRows(db: Db, defId: string): Promise<AttendanceCatchupPrice[]> {
-  return db.collection<AttendanceCatchupPrice>(COLLECTIONS.MASTER_ATTENDANCE_CATCHUP_PRICES).find({ defId }).sort({ purchaseIndex: 1 }).toArray();
+export async function findCatchupPriceRows(db: Db, defId: string, session: ClientSession): Promise<AttendanceCatchupPrice[]> {
+  return db.collection<AttendanceCatchupPrice>(COLLECTIONS.MASTER_ATTENDANCE_CATCHUP_PRICES).find({ defId }, { session }).sort({ purchaseIndex: 1 }).toArray();
 }
 
 /**
@@ -152,20 +156,22 @@ export async function findCatchupPriceRows(db: Db, defId: string): Promise<Atten
  * defId는 수정 중 바뀔 수 있어 식별자로 못 쓴다, "비즈니스 키 vs 내부 PK" 절 참고).
  * @param db 메인 앱 DB 핸들
  * @param id 내부 PK(`_id`)
+ * @param session 마스터 데이터 저장 트랜잭션
  * @author trisakion
  */
-export async function findBookDefById(db: Db, id: string): Promise<AttendanceBookDef | null> {
-  return db.collection<AttendanceBookDef>(COLLECTIONS.MASTER_ATTENDANCE_DEFS).findOne({ _id: id });
+export async function findBookDefById(db: Db, id: string, session: ClientSession): Promise<AttendanceBookDef | null> {
+  return db.collection<AttendanceBookDef>(COLLECTIONS.MASTER_ATTENDANCE_DEFS).findOne({ _id: id }, { session });
 }
 
 /**
  * 비즈니스 키로 출석부 정의를 조회한다(gm_platform 저장 API의 신규/중복 defId 판정용).
  * @param db 메인 앱 DB 핸들
  * @param defId 비즈니스 키
+ * @param session 마스터 데이터 저장 트랜잭션
  * @author trisakion
  */
-export async function findBookDefByDefId(db: Db, defId: string): Promise<AttendanceBookDef | null> {
-  return db.collection<AttendanceBookDef>(COLLECTIONS.MASTER_ATTENDANCE_DEFS).findOne({ defId });
+export async function findBookDefByDefId(db: Db, defId: string, session: ClientSession): Promise<AttendanceBookDef | null> {
+  return db.collection<AttendanceBookDef>(COLLECTIONS.MASTER_ATTENDANCE_DEFS).findOne({ defId }, { session });
 }
 
 /**
@@ -177,20 +183,22 @@ export async function findBookDefByDefId(db: Db, defId: string): Promise<Attenda
  * @param enrollableStart 검사할 기간 시작
  * @param enrollableEnd 검사할 기간 끝
  * @param excludeId 수정 중인 def 자기 자신은 비교 대상에서 제외(내부 PK)
+ * @param session 마스터 데이터 저장 트랜잭션
  * @author trisakion
  */
 export async function findOverlappingGeneralDef(
   db: Db,
   enrollableStart: Date,
   enrollableEnd: Date,
-  excludeId?: string,
+  excludeId: string | undefined,
+  session: ClientSession,
 ): Promise<AttendanceBookDef | null> {
   return db.collection<AttendanceBookDef>(COLLECTIONS.MASTER_ATTENDANCE_DEFS).findOne({
     type: "GENERAL",
     ...(excludeId ? { _id: { $ne: excludeId } } : {}),
     enrollableStart: { $lt: enrollableEnd },
     enrollableEnd: { $gt: enrollableStart },
-  });
+  }, { session });
 }
 
 /**
@@ -201,11 +209,12 @@ export async function findOverlappingGeneralDef(
  * @param db 메인 앱 DB 핸들
  * @param id 수정할 정의의 내부 PK
  * @param input 새로 저장할 필드 전체
+ * @param session 마스터 데이터 저장 트랜잭션
  * @author trisakion
  */
-export async function updateBookDefById(db: Db, id: string, input: Omit<AttendanceBookDef, "_id" | "createdAt" | "updatedAt">): Promise<void> {
-  await db.collection<AttendanceBookDef>(COLLECTIONS.MASTER_ATTENDANCE_DEFS).updateOne({ _id: id }, { $set: { ...input, updatedAt: new Date() } });
-  await bumpMasterDataVersion(db, COLLECTIONS.MASTER_ATTENDANCE_DEFS);
+export async function updateBookDefById(db: Db, id: string, input: Omit<AttendanceBookDef, "_id" | "createdAt" | "updatedAt">, session: ClientSession): Promise<void> {
+  await db.collection<AttendanceBookDef>(COLLECTIONS.MASTER_ATTENDANCE_DEFS).updateOne({ _id: id }, { $set: { ...input, updatedAt: new Date() } }, { session });
+  await bumpMasterDataVersion(db, COLLECTIONS.MASTER_ATTENDANCE_DEFS, session);
 }
 
 /**
@@ -215,13 +224,14 @@ export async function updateBookDefById(db: Db, id: string, input: Omit<Attendan
  * @param db 메인 앱 DB 핸들
  * @param oldDefId 바뀌기 전 비즈니스 키
  * @param newDefId 바뀐 뒤 비즈니스 키
+ * @param session 마스터 데이터 저장 트랜잭션
  * @author trisakion
  */
-export async function renameDefIdInRows(db: Db, oldDefId: string, newDefId: string): Promise<void> {
-  await db.collection(COLLECTIONS.MASTER_ATTENDANCE_REWARDS).updateMany({ defId: oldDefId }, { $set: { defId: newDefId } });
-  await db.collection(COLLECTIONS.MASTER_ATTENDANCE_CATCHUP_PRICES).updateMany({ defId: oldDefId }, { $set: { defId: newDefId } });
-  await bumpMasterDataVersion(db, COLLECTIONS.MASTER_ATTENDANCE_REWARDS);
-  await bumpMasterDataVersion(db, COLLECTIONS.MASTER_ATTENDANCE_CATCHUP_PRICES);
+export async function renameDefIdInRows(db: Db, oldDefId: string, newDefId: string, session: ClientSession): Promise<void> {
+  await db.collection(COLLECTIONS.MASTER_ATTENDANCE_REWARDS).updateMany({ defId: oldDefId }, { $set: { defId: newDefId } }, { session });
+  await db.collection(COLLECTIONS.MASTER_ATTENDANCE_CATCHUP_PRICES).updateMany({ defId: oldDefId }, { $set: { defId: newDefId } }, { session });
+  await bumpMasterDataVersion(db, COLLECTIONS.MASTER_ATTENDANCE_REWARDS, session);
+  await bumpMasterDataVersion(db, COLLECTIONS.MASTER_ATTENDANCE_CATCHUP_PRICES, session);
 }
 
 // ── 유저 발급 인스턴스 (런타임 데이터) ───────────────────────────

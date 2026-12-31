@@ -62,11 +62,13 @@ after(async () => {
   await db.collection(COLLECTIONS.MASTER_ATTENDANCE_DEFS).deleteMany({ defId: { $in: createdDefIds } });
   await db.collection(COLLECTIONS.MASTER_ATTENDANCE_REWARDS).deleteMany({ defId: { $in: createdDefIds } });
   await db.collection(COLLECTIONS.MASTER_ATTENDANCE_CATCHUP_PRICES).deleteMany({ defId: { $in: createdDefIds } });
-  await db.collection(COLLECTIONS.MASTER_CARD_TEMPLATES).deleteMany({ templateId: { $in: createdTemplateIds } });
+  // 다른 테스트 파일이 같은 DB를 동시에 읽어 검사하므로, 참조하는 쪽부터 지워 중간 상태도 규칙에 맞게 둔다.
   await db.collection(COLLECTIONS.MASTER_STAGE_CARD_DROPS).deleteMany({ templateId: { $in: createdTemplateIds } });
   await db.collection(COLLECTIONS.MASTER_ATTENDANCE_REWARDS).deleteMany({ cardTemplateId: { $in: createdTemplateIds } });
+  await db.collection(COLLECTIONS.MASTER_RANDOM_BOX_CUSTOM_DEF).updateMany({ boxId: { $in: createdTemplateIds } }, { $set: { isActive: false } });
   await db.collection(COLLECTIONS.MASTER_RANDOM_BOX_CUSTOM_POOL).deleteMany({ templateId: { $in: createdTemplateIds } });
   await db.collection(COLLECTIONS.MASTER_RANDOM_BOX_CUSTOM_DEF).deleteMany({ boxId: { $in: createdTemplateIds } });
+  await db.collection(COLLECTIONS.MASTER_CARD_TEMPLATES).deleteMany({ templateId: { $in: createdTemplateIds } });
   await db.collection(COLLECTIONS.COUPON_REDEMPTIONS).deleteMany({ playerId: { $in: createdPlayerIds } });
   await db.collection(COLLECTIONS.ATTENDANCE_INSTANCES).deleteMany({ playerId: { $in: createdPlayerIds } });
   await db.collection(COLLECTIONS.MASTER_ENHANCEMENT_RULES).deleteMany({ minTargetEnhancementLevel: { $gte: 16, $lte: 20 } });
@@ -419,7 +421,7 @@ test("카드 원형 저장 — 참조 중인 행을 빼면 REFERENCED_CANNOT_DEL
   assert.equal((await saveCardTemplates({ data: [...base, { templateId, grade: "SR", element: "fire", baseAttack: 60, baseHp: 200 }] })).status, 200);
 
   const db = mongoClient.db(process.env.MONGO_APP_DATABASE);
-  await db.collection(COLLECTIONS.MASTER_STAGE_CARD_DROPS).insertOne({ stageId: 999999, templateId, weight: 1 });
+  await db.collection(COLLECTIONS.MASTER_STAGE_CARD_DROPS).insertOne({ stageId: TEST_STAGE_ID, templateId, weight: 1 });
 
   const beforeCount = await db.collection(COLLECTIONS.MASTER_CARD_TEMPLATES).countDocuments();
   const withoutRow = (await currentCardTemplateRows()).filter(r => r.templateId !== templateId);
@@ -429,7 +431,7 @@ test("카드 원형 저장 — 참조 중인 행을 빼면 REFERENCED_CANNOT_DEL
   assert.equal(json.result, 10003);
   assert.equal(await db.collection(COLLECTIONS.MASTER_CARD_TEMPLATES).countDocuments(), beforeCount);
 
-  await db.collection(COLLECTIONS.MASTER_STAGE_CARD_DROPS).deleteOne({ stageId: 999999, templateId });
+  await db.collection(COLLECTIONS.MASTER_STAGE_CARD_DROPS).deleteOne({ stageId: TEST_STAGE_ID, templateId });
 });
 
 /** 새 카드 원형 하나를 저장하고 templateId를 반환한다. */
@@ -489,7 +491,17 @@ const CARD_TEMPLATE_REFERENCES: Array<{ name: string; insert: (templateId: strin
     },
   },
   { name: "출석 보상", insert: templateId => insertReference(COLLECTIONS.MASTER_ATTENDANCE_REWARDS, { defId: templateId, day: 1, itemType: "card", amount: 1, cardTemplateId: templateId }) },
-  { name: "커스텀 랜덤박스 풀", insert: templateId => insertReference(COLLECTIONS.MASTER_RANDOM_BOX_CUSTOM_POOL, { boxId: templateId, templateId, weight: 1 }) },
+  {
+    name: "커스텀 랜덤박스 풀",
+    insert: async templateId => {
+      const removeDef = await insertReference(COLLECTIONS.MASTER_RANDOM_BOX_CUSTOM_DEF, { boxId: templateId, name: "테스트 상자", diamondCost: 0, isActive: false });
+      const removePool = await insertReference(COLLECTIONS.MASTER_RANDOM_BOX_CUSTOM_POOL, { boxId: templateId, templateId, weight: 1 });
+      return async () => {
+        await removePool();
+        await removeDef();
+      };
+    },
+  },
   { name: "미수령 우편", insert: async templateId => insertReference(COLLECTIONS.MAILBOX, buildCardMail(await createTestPlayer(), templateId)) },
   { name: "우편 발송 전 쿠폰 기록", insert: async templateId => insertReference(COLLECTIONS.COUPON_REDEMPTIONS, buildCardCoupon(await createTestPlayer(), templateId)) },
   { name: "진행 중 출석부 스냅샷", insert: async templateId => insertReference(COLLECTIONS.ATTENDANCE_INSTANCES, buildCardAttendance(await createTestPlayer(), templateId)) },
@@ -538,8 +550,10 @@ for (const source of ["커스텀 랜덤박스 뽑기", "우편 수령"] as const
       await insertReference(COLLECTIONS.MAILBOX, mail);
       path = `/mailbox/${mail._id}/claim`;
     } else {
-      await db.collection(COLLECTIONS.MASTER_RANDOM_BOX_CUSTOM_DEF).insertOne({ boxId: templateId, name: "테스트 상자", diamondCost: 0, isActive: true });
+      const boxDefs = db.collection(COLLECTIONS.MASTER_RANDOM_BOX_CUSTOM_DEF);
+      await boxDefs.insertOne({ boxId: templateId, name: "테스트 상자", diamondCost: 0, isActive: false });
       await insertReference(COLLECTIONS.MASTER_RANDOM_BOX_CUSTOM_POOL, { boxId: templateId, templateId, weight: 1 });
+      await boxDefs.updateOne({ boxId: templateId }, { $set: { isActive: true } });
       path = `/random-box/custom/${templateId}/draw`;
     }
 

@@ -1,4 +1,4 @@
-import type { Db } from "mongodb";
+import type { ClientSession, Db } from "mongodb";
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { BusinessException } from "../../../shared-kernel/businessException.js";
@@ -12,7 +12,7 @@ import { sendMail } from "../../mailbox/application/mailboxService.js";
 import type { MailAttachments } from "../../mailbox/domain/mail.js";
 import type { MailboxRepository } from "../../mailbox/domain/mailboxRepository.js";
 import { masterDataCache } from "../../../shared-kernel/masterData/masterDataCache.js";
-import { bumpMasterDataVersion } from "../../../shared-kernel/masterData/masterDataVersion.js";
+import { bumpMasterDataVersion, upsertMasterDataRows, withMasterDataTransaction } from "../../../shared-kernel/masterData/masterDataVersion.js";
 import type { CardTemplate } from "../../../shared-kernel/masterData/cardTemplate.js";
 import type { Grade } from "../../../shared-kernel/masterData/grade.js";
 import type { Element } from "../../../shared-kernel/masterData/element.js";
@@ -284,24 +284,24 @@ export interface CardTemplateSaveRow {
 
 /** 카드 원형이 삭제 후보일 때 아직 쓰이고 있는지 확인하는 참조처 목록 — 하나라도 걸리면 삭제 불가.
  * 우편/쿠폰/출석부는 앞으로 카드를 지급할 수 있는 문서만 본다(수령·삭제·만료된 우편, 우편 발송이
- * 끝난 쿠폰, 종료된 출석부는 제외). 참조는 기획 데이터 → 쿠폰/출석부 → 우편 → 보유 카드로 옮겨
- * 가므로 이 순서를 지킨다 — 거꾸로 보면 검사 도중 수령된 카드를 양쪽에서 모두 놓친다.
+ * 끝난 쿠폰, 종료된 출석부는 제외). 저장 트랜잭션 안에서 모두 같은 시점으로 읽으므로, 검사 도중 카드가
+ * 우편에서 보유 카드로 옮겨가도 놓치지 않는다.
  * @author trisakion
  * @modified 2026-12-25 trisakion 커스텀 랜덤박스 풀/미발송 쿠폰/진행 중 출석부/미수령 우편 검사 추가
  */
-const CARD_TEMPLATE_REFERENCE_CHECKS: Array<(db: Db, templateId: string) => Promise<boolean>> = [
-  async (db, templateId) => (await db.collection(COLLECTIONS.MASTER_STAGE_CARD_DROPS).findOne({ templateId })) !== null,
-  async (db, templateId) => (await db.collection(COLLECTIONS.MASTER_ATTENDANCE_REWARDS).findOne({ cardTemplateId: templateId })) !== null,
-  async (db, templateId) => (await db.collection(COLLECTIONS.MASTER_RANDOM_BOX_CUSTOM_POOL).findOne({ templateId })) !== null,
-  async (db, templateId) =>
-    (await db.collection(COLLECTIONS.COUPON_REDEMPTIONS).findOne({ "attachments.cardTemplateIds": templateId, mailGrantedAt: null })) !== null,
-  async (db, templateId) =>
-    (await db.collection(COLLECTIONS.ATTENDANCE_INSTANCES).findOne({ "snapshot.rewards.cardTemplateId": templateId, status: "ACTIVE" })) !== null,
-  async (db, templateId) =>
+const CARD_TEMPLATE_REFERENCE_CHECKS: Array<(db: Db, templateId: string, session: ClientSession) => Promise<boolean>> = [
+  async (db, templateId, session) => (await db.collection(COLLECTIONS.MASTER_STAGE_CARD_DROPS).findOne({ templateId }, { session })) !== null,
+  async (db, templateId, session) => (await db.collection(COLLECTIONS.MASTER_ATTENDANCE_REWARDS).findOne({ cardTemplateId: templateId }, { session })) !== null,
+  async (db, templateId, session) => (await db.collection(COLLECTIONS.MASTER_RANDOM_BOX_CUSTOM_POOL).findOne({ templateId }, { session })) !== null,
+  async (db, templateId, session) =>
+    (await db.collection(COLLECTIONS.COUPON_REDEMPTIONS).findOne({ "attachments.cardTemplateIds": templateId, mailGrantedAt: null }, { session })) !== null,
+  async (db, templateId, session) =>
+    (await db.collection(COLLECTIONS.ATTENDANCE_INSTANCES).findOne({ "snapshot.rewards.cardTemplateId": templateId, status: "ACTIVE" }, { session })) !== null,
+  async (db, templateId, session) =>
     (await db
       .collection(COLLECTIONS.MAILBOX)
-      .findOne({ "attachments.cardTemplateIds": templateId, claimedAt: null, deletedAt: null, expiresAt: { $gt: new Date() } })) !== null,
-  async (db, templateId) => (await db.collection(COLLECTIONS.PLAYERS).findOne({ "inventory.templateId": templateId })) !== null,
+      .findOne({ "attachments.cardTemplateIds": templateId, claimedAt: null, deletedAt: null, expiresAt: { $gt: new Date() } }, { session })) !== null,
+  async (db, templateId, session) => (await db.collection(COLLECTIONS.PLAYERS).findOne({ "inventory.templateId": templateId }, { session })) !== null,
 ];
 
 /**
@@ -323,23 +323,25 @@ export async function saveCardTemplatesForGm(db: Db, rows: CardTemplateSaveRow[]
   if (new Set(payloadIds).size !== payloadIds.length)
     throw new BusinessException(ERROR_MAP.GM.VALIDATION_FAILED, { rows });
 
-  const collection = db.collection<CardTemplate>(COLLECTIONS.MASTER_CARD_TEMPLATES);
-  const existingIds = await collection.distinct("templateId");
-  const payloadIdSet = new Set(payloadIds);
-  const deleteCandidates = existingIds.filter(id => !payloadIdSet.has(id));
+  return withMasterDataTransaction(db, async session => {
+    const collection = db.collection<CardTemplate>(COLLECTIONS.MASTER_CARD_TEMPLATES);
+    const existingIds = await collection.distinct("templateId", {}, { session });
+    const payloadIdSet = new Set(payloadIds);
+    const deleteCandidates = existingIds.filter(id => !payloadIdSet.has(id));
 
-  for (const templateId of deleteCandidates) {
-    for (const isReferenced of CARD_TEMPLATE_REFERENCE_CHECKS) {
-      if (await isReferenced(db, templateId))
-        throw new BusinessException(ERROR_MAP.GM.REFERENCED_CANNOT_DELETE, { templateId });
+    for (const templateId of deleteCandidates) {
+      for (const isReferenced of CARD_TEMPLATE_REFERENCE_CHECKS) {
+        if (await isReferenced(db, templateId, session))
+          throw new BusinessException(ERROR_MAP.GM.REFERENCED_CANNOT_DELETE, { templateId });
+      }
     }
-  }
 
-  await Promise.all(rows.map(row => collection.updateOne({ templateId: row.templateId }, { $set: row }, { upsert: true })));
-  if (deleteCandidates.length > 0) await collection.deleteMany({ templateId: { $in: deleteCandidates } });
-  await bumpMasterDataVersion(db, COLLECTIONS.MASTER_CARD_TEMPLATES);
+    await upsertMasterDataRows(db, COLLECTIONS.MASTER_CARD_TEMPLATES, rows, row => ({ templateId: row.templateId }), session);
+    if (deleteCandidates.length > 0) await collection.deleteMany({ templateId: { $in: deleteCandidates } }, { session });
+    await bumpMasterDataVersion(db, COLLECTIONS.MASTER_CARD_TEMPLATES, session);
 
-  return collection.find({}, { projection: { _id: 0 } }).toArray() as Promise<CardTemplate[]>;
+    return collection.find({}, { projection: { _id: 0 }, session }).toArray() as Promise<CardTemplate[]>;
+  });
 }
 
 /**
@@ -389,11 +391,13 @@ export async function saveGradeConfigsForGm(db: Db, rows: GradeConfigSaveRow[]):
   if (!isExactRequiredSet)
     throw new BusinessException(ERROR_MAP.GM.VALIDATION_FAILED, { rows });
 
-  const collection = db.collection<GradeConfig>(COLLECTIONS.MASTER_GRADE_CONFIGS);
-  await Promise.all(rows.map(row => collection.updateOne({ grade: row.grade }, { $set: row }, { upsert: true })));
-  await bumpMasterDataVersion(db, COLLECTIONS.MASTER_GRADE_CONFIGS);
+  return withMasterDataTransaction(db, async session => {
+    const collection = db.collection<GradeConfig>(COLLECTIONS.MASTER_GRADE_CONFIGS);
+    await upsertMasterDataRows(db, COLLECTIONS.MASTER_GRADE_CONFIGS, rows, row => ({ grade: row.grade }), session);
+    await bumpMasterDataVersion(db, COLLECTIONS.MASTER_GRADE_CONFIGS, session);
 
-  return collection.find({}, { projection: { _id: 0 } }).toArray() as Promise<GradeConfig[]>;
+    return collection.find({}, { projection: { _id: 0 }, session }).toArray() as Promise<GradeConfig[]>;
+  });
 }
 
 /**
@@ -442,16 +446,18 @@ export async function saveEnhancementRulesForGm(db: Db, rows: EnhancementRuleSav
       throw new BusinessException(ERROR_MAP.GM.VALIDATION_FAILED, { rows });
   }
 
-  const collection = db.collection<EnhancementRule>(COLLECTIONS.MASTER_ENHANCEMENT_RULES);
-  const existingKeys = await collection.distinct("minTargetEnhancementLevel");
-  const keySet = new Set(keys);
-  const deleteCandidates = existingKeys.filter(key => !keySet.has(key));
+  return withMasterDataTransaction(db, async session => {
+    const collection = db.collection<EnhancementRule>(COLLECTIONS.MASTER_ENHANCEMENT_RULES);
+    const existingKeys = await collection.distinct("minTargetEnhancementLevel", {}, { session });
+    const keySet = new Set(keys);
+    const deleteCandidates = existingKeys.filter(key => !keySet.has(key));
 
-  await Promise.all(rows.map(row => collection.updateOne({ minTargetEnhancementLevel: row.minTargetEnhancementLevel }, { $set: row }, { upsert: true })));
-  if (deleteCandidates.length > 0) await collection.deleteMany({ minTargetEnhancementLevel: { $in: deleteCandidates } });
-  await bumpMasterDataVersion(db, COLLECTIONS.MASTER_ENHANCEMENT_RULES);
+    await upsertMasterDataRows(db, COLLECTIONS.MASTER_ENHANCEMENT_RULES, rows, row => ({ minTargetEnhancementLevel: row.minTargetEnhancementLevel }), session);
+    if (deleteCandidates.length > 0) await collection.deleteMany({ minTargetEnhancementLevel: { $in: deleteCandidates } }, { session });
+    await bumpMasterDataVersion(db, COLLECTIONS.MASTER_ENHANCEMENT_RULES, session);
 
-  return collection.find({}, { projection: { _id: 0 } }).toArray() as Promise<EnhancementRule[]>;
+    return collection.find({}, { projection: { _id: 0 }, session }).toArray() as Promise<EnhancementRule[]>;
+  });
 }
 
 /**
@@ -512,14 +518,19 @@ export async function saveSynthesisRulesForGm(db: Db, rows: SynthesisRuleSaveRow
       throw new BusinessException(ERROR_MAP.GM.VALIDATION_FAILED, { row });
   }
 
-  const collection = db.collection<SynthesisRule>(COLLECTIONS.MASTER_SYNTHESIS_RULES);
-  await Promise.all(gradeUpgradeRows.map(row =>
-    collection.updateOne({ type: "gradeUpgrade", sourceGrade: row.sourceGrade }, { $set: row }, { upsert: true }),
-  ));
-  await collection.updateOne({ type: "enhanceMaterial" }, { $set: enhanceMaterialRows[0] }, { upsert: true });
-  await bumpMasterDataVersion(db, COLLECTIONS.MASTER_SYNTHESIS_RULES);
+  return withMasterDataTransaction(db, async session => {
+    const collection = db.collection<SynthesisRule>(COLLECTIONS.MASTER_SYNTHESIS_RULES);
+    await upsertMasterDataRows(
+      db,
+      COLLECTIONS.MASTER_SYNTHESIS_RULES,
+      rows,
+      row => (row.type === "gradeUpgrade" ? { type: row.type, sourceGrade: row.sourceGrade } : { type: row.type }),
+      session,
+    );
+    await bumpMasterDataVersion(db, COLLECTIONS.MASTER_SYNTHESIS_RULES, session);
 
-  return collection.find({}, { projection: { _id: 0 } }).toArray() as Promise<SynthesisRule[]>;
+    return collection.find({}, { projection: { _id: 0 }, session }).toArray() as Promise<SynthesisRule[]>;
+  });
 }
 
 /**
@@ -569,22 +580,24 @@ export async function saveStageConfigsForGm(db: Db, rows: StageConfigSaveRow[]):
   if (new Set(stageIds).size !== stageIds.length)
     throw new BusinessException(ERROR_MAP.GM.VALIDATION_FAILED, { rows });
 
-  const collection = db.collection<StageConfig>(COLLECTIONS.MASTER_STAGE_CONFIGS);
-  const existingIds = await collection.distinct("stageId");
-  const idSet = new Set(stageIds);
-  const deleteCandidates = existingIds.filter(id => !idSet.has(id));
+  return withMasterDataTransaction(db, async session => {
+    const collection = db.collection<StageConfig>(COLLECTIONS.MASTER_STAGE_CONFIGS);
+    const existingIds = await collection.distinct("stageId", {}, { session });
+    const idSet = new Set(stageIds);
+    const deleteCandidates = existingIds.filter(id => !idSet.has(id));
 
-  const cardDropCollection = db.collection(COLLECTIONS.MASTER_STAGE_CARD_DROPS);
-  for (const stageId of deleteCandidates) {
-    if ((await cardDropCollection.findOne({ stageId })) !== null)
-      throw new BusinessException(ERROR_MAP.GM.REFERENCED_CANNOT_DELETE, { stageId });
-  }
+    const cardDropCollection = db.collection(COLLECTIONS.MASTER_STAGE_CARD_DROPS);
+    for (const stageId of deleteCandidates) {
+      if ((await cardDropCollection.findOne({ stageId }, { session })) !== null)
+        throw new BusinessException(ERROR_MAP.GM.REFERENCED_CANNOT_DELETE, { stageId });
+    }
 
-  await Promise.all(rows.map(row => collection.updateOne({ stageId: row.stageId }, { $set: row }, { upsert: true })));
-  if (deleteCandidates.length > 0) await collection.deleteMany({ stageId: { $in: deleteCandidates } });
-  await bumpMasterDataVersion(db, COLLECTIONS.MASTER_STAGE_CONFIGS);
+    await upsertMasterDataRows(db, COLLECTIONS.MASTER_STAGE_CONFIGS, rows, row => ({ stageId: row.stageId }), session);
+    if (deleteCandidates.length > 0) await collection.deleteMany({ stageId: { $in: deleteCandidates } }, { session });
+    await bumpMasterDataVersion(db, COLLECTIONS.MASTER_STAGE_CONFIGS, session);
 
-  return collection.find({}, { projection: { _id: 0 } }).toArray() as Promise<StageConfig[]>;
+    return collection.find({}, { projection: { _id: 0 }, session }).toArray() as Promise<StageConfig[]>;
+  });
 }
 
 /**
@@ -626,22 +639,19 @@ export async function saveStageCardDropsForGm(db: Db, rows: StageCardDropSaveRow
   if (new Set(keys).size !== keys.length)
     throw new BusinessException(ERROR_MAP.GM.VALIDATION_FAILED, { rows });
 
-  for (const row of rows) {
-    if (!masterDataCache.getStageConfig(row.stageId) || !masterDataCache.getCardTemplate(row.templateId))
-      throw new BusinessException(ERROR_MAP.GM.VALIDATION_FAILED, { row });
-  }
+  return withMasterDataTransaction(db, async session => {
+    const collection = db.collection<CardDropRuleDoc>(COLLECTIONS.MASTER_STAGE_CARD_DROPS);
+    const existing = await collection.find({}, { projection: { _id: 0, stageId: 1, templateId: 1 }, session }).toArray();
+    const keySet = new Set(keys);
+    const deleteCandidates = existing.filter(doc => !keySet.has(keyOf(doc)));
 
-  const collection = db.collection<CardDropRuleDoc>(COLLECTIONS.MASTER_STAGE_CARD_DROPS);
-  const existing = await collection.find({}, { projection: { _id: 0, stageId: 1, templateId: 1 } }).toArray();
-  const keySet = new Set(keys);
-  const deleteCandidates = existing.filter(doc => !keySet.has(keyOf(doc)));
+    await upsertMasterDataRows(db, COLLECTIONS.MASTER_STAGE_CARD_DROPS, rows, row => ({ stageId: row.stageId, templateId: row.templateId }), session);
+    if (deleteCandidates.length > 0)
+      await collection.deleteMany({ $or: deleteCandidates.map(({ stageId, templateId }) => ({ stageId, templateId })) }, { session });
+    await bumpMasterDataVersion(db, COLLECTIONS.MASTER_STAGE_CARD_DROPS, session);
 
-  await Promise.all(rows.map(row => collection.updateOne({ stageId: row.stageId, templateId: row.templateId }, { $set: row }, { upsert: true })));
-  if (deleteCandidates.length > 0)
-    await collection.deleteMany({ $or: deleteCandidates.map(({ stageId, templateId }) => ({ stageId, templateId })) });
-  await bumpMasterDataVersion(db, COLLECTIONS.MASTER_STAGE_CARD_DROPS);
-
-  return collection.find({}, { projection: { _id: 0 } }).toArray() as Promise<CardDropRuleDoc[]>;
+    return collection.find({}, { projection: { _id: 0 }, session }).toArray() as Promise<CardDropRuleDoc[]>;
+  });
 }
 
 /**
@@ -714,46 +724,48 @@ export async function saveAttendanceBookDefForGm(db: Db, input: AttendanceBookDe
   if (input.targetAudience === "RETURNING_USER" && input.returningInactiveDays === undefined)
     throw new BusinessException(ERROR_MAP.GM.VALIDATION_FAILED, { input });
 
-  const existing = input.id ? await findBookDefById(db, input.id) : null;
-  if (input.id && !existing)
-    throw new BusinessException(ERROR_MAP.ATTENDANCE.NOT_FOUND, { input });
-  if (existing && existing.enrollableStart.getTime() <= Date.now())
-    throw new BusinessException(ERROR_MAP.ATTENDANCE.DEF_LOCKED, { input });
+  return withMasterDataTransaction(db, async session => {
+    const existing = input.id ? await findBookDefById(db, input.id, session) : null;
+    if (input.id && !existing)
+      throw new BusinessException(ERROR_MAP.ATTENDANCE.NOT_FOUND, { input });
+    if (existing && existing.enrollableStart.getTime() <= Date.now())
+      throw new BusinessException(ERROR_MAP.ATTENDANCE.DEF_LOCKED, { input });
 
-  if (!existing || existing.defId !== input.defId) {
-    const conflict = await findBookDefByDefId(db, input.defId);
-    if (conflict)
-      throw new BusinessException(ERROR_MAP.ATTENDANCE.DEF_DUPLICATE, { input });
-  }
+    if (!existing || existing.defId !== input.defId) {
+      const conflict = await findBookDefByDefId(db, input.defId, session);
+      if (conflict)
+        throw new BusinessException(ERROR_MAP.ATTENDANCE.DEF_DUPLICATE, { input });
+    }
 
-  if (input.type === "GENERAL") {
-    const overlap = await findOverlappingGeneralDef(db, input.enrollableStart, input.enrollableEnd, existing?._id);
-    if (overlap)
-      throw new BusinessException(ERROR_MAP.ATTENDANCE.DEF_OVERLAP, { input });
-  }
+    if (input.type === "GENERAL") {
+      const overlap = await findOverlappingGeneralDef(db, input.enrollableStart, input.enrollableEnd, existing?._id, session);
+      if (overlap)
+        throw new BusinessException(ERROR_MAP.ATTENDANCE.DEF_OVERLAP, { input });
+    }
 
-  const bookDefFields: Omit<AttendanceBookDef, "_id" | "createdAt" | "updatedAt"> = {
-    defId: input.defId,
-    name: input.name,
-    type: input.type,
-    targetAudience: input.targetAudience,
-    maxRotationCount: input.maxRotationCount,
-    enrollableStart: input.enrollableStart,
-    enrollableEnd: input.enrollableEnd,
-    durationDays: input.durationDays,
-    catchupMaxCount: input.catchupMaxCount,
-    ...(input.targetAudience === "RETURNING_USER" ? { returningInactiveDays: input.returningInactiveDays } : {}),
-  };
+    const bookDefFields: Omit<AttendanceBookDef, "_id" | "createdAt" | "updatedAt"> = {
+      defId: input.defId,
+      name: input.name,
+      type: input.type,
+      targetAudience: input.targetAudience,
+      maxRotationCount: input.maxRotationCount,
+      enrollableStart: input.enrollableStart,
+      enrollableEnd: input.enrollableEnd,
+      durationDays: input.durationDays,
+      catchupMaxCount: input.catchupMaxCount,
+      ...(input.targetAudience === "RETURNING_USER" ? { returningInactiveDays: input.returningInactiveDays } : {}),
+    };
 
-  if (existing) {
-    await updateBookDefById(db, existing._id, bookDefFields);
-    if (existing.defId !== input.defId)
-      await renameDefIdInRows(db, existing.defId, input.defId);
-  } else {
-    await upsertBookDef(db, bookDefFields);
-  }
+    if (existing) {
+      await updateBookDefById(db, existing._id, bookDefFields, session);
+      if (existing.defId !== input.defId)
+        await renameDefIdInRows(db, existing.defId, input.defId, session);
+    } else {
+      await upsertBookDef(db, bookDefFields, session);
+    }
 
-  return (await findBookDefByDefId(db, input.defId))!;
+    return (await findBookDefByDefId(db, input.defId, session))!;
+  });
 }
 
 /**
@@ -761,12 +773,13 @@ export async function saveAttendanceBookDefForGm(db: Db, input: AttendanceBookDe
  * 그 정의를 반환한다.
  * @param db 메인 앱 DB 핸들
  * @param defId 대상 출석부 비즈니스 키
+ * @param session 마스터 데이터 저장 트랜잭션
  * @returns 저장 대상 출석부 정의
  * @throws {BusinessException} 없으면 ATTENDANCE.NOT_FOUND, 이미 시작됐으면 DEF_LOCKED
  * @author trisakion
  */
-async function findEditableBookDef(db: Db, defId: string): Promise<AttendanceBookDef> {
-  const def = await findBookDefByDefId(db, defId);
+async function findEditableBookDef(db: Db, defId: string, session: ClientSession): Promise<AttendanceBookDef> {
+  const def = await findBookDefByDefId(db, defId, session);
   if (!def)
     throw new BusinessException(ERROR_MAP.ATTENDANCE.NOT_FOUND, { defId });
   if (def.enrollableStart.getTime() <= Date.now())
@@ -802,25 +815,29 @@ export interface AttendanceDayRewardInput {
  * @author trisakion
  */
 export async function saveAttendanceRewardsForGm(db: Db, defId: string, input: AttendanceDayRewardInput): Promise<AttendanceReward[]> {
-  const def = await findEditableBookDef(db, defId);
+  return withMasterDataTransaction(db, async session => {
+    const def = await findEditableBookDef(db, defId, session);
 
-  if (!Number.isInteger(input.day) || input.day < 1 || input.day > def.durationDays)
-    throw new BusinessException(ERROR_MAP.ATTENDANCE.DEF_MISMATCH, { defId, durationDays: def.durationDays, day: input.day });
+    if (!Number.isInteger(input.day) || input.day < 1 || input.day > def.durationDays)
+      throw new BusinessException(ERROR_MAP.ATTENDANCE.DEF_MISMATCH, { defId, durationDays: def.durationDays, day: input.day });
 
-  const amounts = [input.gold, input.enhancementStone, input.diamond, input.cardCount];
-  if (amounts.some(amount => !Number.isInteger(amount) || amount < 0))
-    throw new BusinessException(ERROR_MAP.GM.VALIDATION_FAILED, { input });
-  if (input.cardTemplateId ? input.cardCount < 1 || !masterDataCache.getCardTemplate(input.cardTemplateId) : input.cardCount > 0)
-    throw new BusinessException(ERROR_MAP.GM.VALIDATION_FAILED, { input });
+    const amounts = [input.gold, input.enhancementStone, input.diamond, input.cardCount];
+    if (amounts.some(amount => !Number.isInteger(amount) || amount < 0))
+      throw new BusinessException(ERROR_MAP.GM.VALIDATION_FAILED, { input });
+    const cardExists = input.cardTemplateId
+      && (await db.collection(COLLECTIONS.MASTER_CARD_TEMPLATES).findOne({ templateId: input.cardTemplateId }, { session })) !== null;
+    if (input.cardTemplateId ? input.cardCount < 1 || !cardExists : input.cardCount > 0)
+      throw new BusinessException(ERROR_MAP.GM.VALIDATION_FAILED, { input });
 
-  const rows: Array<Omit<AttendanceReward, "_id" | "defId" | "day">> = [];
-  if (input.gold > 0) rows.push({ itemType: "gold", amount: input.gold, cardTemplateId: null });
-  if (input.enhancementStone > 0) rows.push({ itemType: "enhancementStone", amount: input.enhancementStone, cardTemplateId: null });
-  if (input.diamond > 0) rows.push({ itemType: "diamond", amount: input.diamond, cardTemplateId: null });
-  if (input.cardTemplateId) rows.push({ itemType: "card", amount: input.cardCount, cardTemplateId: input.cardTemplateId });
+    const rows: Array<Omit<AttendanceReward, "_id" | "defId" | "day">> = [];
+    if (input.gold > 0) rows.push({ itemType: "gold", amount: input.gold, cardTemplateId: null });
+    if (input.enhancementStone > 0) rows.push({ itemType: "enhancementStone", amount: input.enhancementStone, cardTemplateId: null });
+    if (input.diamond > 0) rows.push({ itemType: "diamond", amount: input.diamond, cardTemplateId: null });
+    if (input.cardTemplateId) rows.push({ itemType: "card", amount: input.cardCount, cardTemplateId: input.cardTemplateId });
 
-  await replaceRewardRowsForDay(db, defId, input.day, rows);
-  return findRewardRows(db, defId);
+    await replaceRewardRowsForDay(db, defId, input.day, rows, session);
+    return findRewardRows(db, defId, session);
+  });
 }
 
 /**
@@ -837,15 +854,17 @@ export async function saveAttendanceRewardsForGm(db: Db, defId: string, input: A
  * @author trisakion
  */
 export async function saveAttendanceCatchupPricesForGm(db: Db, defId: string, purchaseIndex: number, price: number): Promise<AttendanceCatchupPrice[]> {
-  const def = await findEditableBookDef(db, defId);
+  return withMasterDataTransaction(db, async session => {
+    const def = await findEditableBookDef(db, defId, session);
 
-  if (!Number.isInteger(purchaseIndex) || purchaseIndex < 1 || purchaseIndex > def.catchupMaxCount)
-    throw new BusinessException(ERROR_MAP.ATTENDANCE.DEF_MISMATCH, { defId, catchupMaxCount: def.catchupMaxCount, purchaseIndex });
-  if (!Number.isInteger(price) || price < 0)
-    throw new BusinessException(ERROR_MAP.GM.VALIDATION_FAILED, { price });
+    if (!Number.isInteger(purchaseIndex) || purchaseIndex < 1 || purchaseIndex > def.catchupMaxCount)
+      throw new BusinessException(ERROR_MAP.ATTENDANCE.DEF_MISMATCH, { defId, catchupMaxCount: def.catchupMaxCount, purchaseIndex });
+    if (!Number.isInteger(price) || price < 0)
+      throw new BusinessException(ERROR_MAP.GM.VALIDATION_FAILED, { price });
 
-  await upsertCatchupPriceRow(db, defId, purchaseIndex, price);
-  return findCatchupPriceRows(db, defId);
+    await upsertCatchupPriceRow(db, defId, purchaseIndex, price, session);
+    return findCatchupPriceRows(db, defId, session);
+  });
 }
 
 /**
@@ -904,7 +923,8 @@ export type RandomBoxCustomPoolSaveRow = RandomBoxCustomPool;
  * 전체 교체 방식(upsert + 빠진 행 삭제)이며, 삭제 후보가 아직 등급별 확률
  * (`master_random_box_grade_rate`)에서 참조되고 있으면 아무것도 쓰지 않고
  * GM.REFERENCED_CANNOT_DELETE로 거부한다(스테이지 설정↔카드 드랍 가드와 동일 원리, 고아
- * 확률 행 방지). 자연키는 `boxId` 단일 필드이며 중복은 GM.VALIDATION_FAILED로 막는다.
+ * 확률 행 방지). 자연키는 `boxId` 단일 필드이며 중복은 GM.VALIDATION_FAILED로 막는다. 확률이
+ * 준비되지 않은 상자를 활성으로 저장하면 커밋 직전 검사(`findMasterDataProblems`)가 거부한다.
  * @param db 메인 앱 DB 핸들
  * @param rows 저장할 상자 정의 전체(이 컬렉션의 최종 상태로 취급)
  * @returns 저장 후 전체 등급비율 상자 정의 목록
@@ -917,22 +937,24 @@ export async function saveRandomBoxGradeRateDefsForGm(db: Db, rows: RandomBoxDef
   if (new Set(boxIds).size !== boxIds.length)
     throw new BusinessException(ERROR_MAP.GM.VALIDATION_FAILED, { rows });
 
-  const collection = db.collection<RandomBoxGradeRateDef>(COLLECTIONS.MASTER_RANDOM_BOX_GRADE_RATE_DEF);
-  const existingIds = await collection.distinct("boxId");
-  const idSet = new Set(boxIds);
-  const deleteCandidates = existingIds.filter(id => !idSet.has(id));
+  return withMasterDataTransaction(db, async session => {
+    const collection = db.collection<RandomBoxGradeRateDef>(COLLECTIONS.MASTER_RANDOM_BOX_GRADE_RATE_DEF);
+    const existingIds = await collection.distinct("boxId", {}, { session });
+    const idSet = new Set(boxIds);
+    const deleteCandidates = existingIds.filter(id => !idSet.has(id));
 
-  const rateCollection = db.collection(COLLECTIONS.MASTER_RANDOM_BOX_GRADE_RATE);
-  for (const boxId of deleteCandidates) {
-    if ((await rateCollection.findOne({ boxId })) !== null)
-      throw new BusinessException(ERROR_MAP.GM.REFERENCED_CANNOT_DELETE, { boxId });
-  }
+    const rateCollection = db.collection(COLLECTIONS.MASTER_RANDOM_BOX_GRADE_RATE);
+    for (const boxId of deleteCandidates) {
+      if ((await rateCollection.findOne({ boxId }, { session })) !== null)
+        throw new BusinessException(ERROR_MAP.GM.REFERENCED_CANNOT_DELETE, { boxId });
+    }
 
-  await Promise.all(rows.map(row => collection.updateOne({ boxId: row.boxId }, { $set: row }, { upsert: true })));
-  if (deleteCandidates.length > 0) await collection.deleteMany({ boxId: { $in: deleteCandidates } });
-  await bumpMasterDataVersion(db, COLLECTIONS.MASTER_RANDOM_BOX_GRADE_RATE_DEF);
+    await upsertMasterDataRows(db, COLLECTIONS.MASTER_RANDOM_BOX_GRADE_RATE_DEF, rows, row => ({ boxId: row.boxId }), session);
+    if (deleteCandidates.length > 0) await collection.deleteMany({ boxId: { $in: deleteCandidates } }, { session });
+    await bumpMasterDataVersion(db, COLLECTIONS.MASTER_RANDOM_BOX_GRADE_RATE_DEF, session);
 
-  return collection.find({}, { projection: { _id: 0 } }).toArray() as Promise<RandomBoxGradeRateDef[]>;
+    return collection.find({}, { projection: { _id: 0 }, session }).toArray() as Promise<RandomBoxGradeRateDef[]>;
+  });
 }
 
 /**
@@ -952,22 +974,24 @@ export async function saveRandomBoxCustomDefsForGm(db: Db, rows: RandomBoxDefSav
   if (new Set(boxIds).size !== boxIds.length)
     throw new BusinessException(ERROR_MAP.GM.VALIDATION_FAILED, { rows });
 
-  const collection = db.collection<RandomBoxCustomDef>(COLLECTIONS.MASTER_RANDOM_BOX_CUSTOM_DEF);
-  const existingIds = await collection.distinct("boxId");
-  const idSet = new Set(boxIds);
-  const deleteCandidates = existingIds.filter(id => !idSet.has(id));
+  return withMasterDataTransaction(db, async session => {
+    const collection = db.collection<RandomBoxCustomDef>(COLLECTIONS.MASTER_RANDOM_BOX_CUSTOM_DEF);
+    const existingIds = await collection.distinct("boxId", {}, { session });
+    const idSet = new Set(boxIds);
+    const deleteCandidates = existingIds.filter(id => !idSet.has(id));
 
-  const poolCollection = db.collection(COLLECTIONS.MASTER_RANDOM_BOX_CUSTOM_POOL);
-  for (const boxId of deleteCandidates) {
-    if ((await poolCollection.findOne({ boxId })) !== null)
-      throw new BusinessException(ERROR_MAP.GM.REFERENCED_CANNOT_DELETE, { boxId });
-  }
+    const poolCollection = db.collection(COLLECTIONS.MASTER_RANDOM_BOX_CUSTOM_POOL);
+    for (const boxId of deleteCandidates) {
+      if ((await poolCollection.findOne({ boxId }, { session })) !== null)
+        throw new BusinessException(ERROR_MAP.GM.REFERENCED_CANNOT_DELETE, { boxId });
+    }
 
-  await Promise.all(rows.map(row => collection.updateOne({ boxId: row.boxId }, { $set: row }, { upsert: true })));
-  if (deleteCandidates.length > 0) await collection.deleteMany({ boxId: { $in: deleteCandidates } });
-  await bumpMasterDataVersion(db, COLLECTIONS.MASTER_RANDOM_BOX_CUSTOM_DEF);
+    await upsertMasterDataRows(db, COLLECTIONS.MASTER_RANDOM_BOX_CUSTOM_DEF, rows, row => ({ boxId: row.boxId }), session);
+    if (deleteCandidates.length > 0) await collection.deleteMany({ boxId: { $in: deleteCandidates } }, { session });
+    await bumpMasterDataVersion(db, COLLECTIONS.MASTER_RANDOM_BOX_CUSTOM_DEF, session);
 
-  return collection.find({}, { projection: { _id: 0 } }).toArray() as Promise<RandomBoxCustomDef[]>;
+    return collection.find({}, { projection: { _id: 0 }, session }).toArray() as Promise<RandomBoxCustomDef[]>;
+  });
 }
 
 /**
@@ -992,28 +1016,25 @@ export async function saveRandomBoxGradeRatesForGm(db: Db, rows: RandomBoxGradeR
   if (new Set(keys).size !== keys.length)
     throw new BusinessException(ERROR_MAP.GM.VALIDATION_FAILED, { rows });
 
-  for (const row of rows) {
-    if (!masterDataCache.getRandomBoxGradeRateDef(row.boxId))
-      throw new BusinessException(ERROR_MAP.GM.VALIDATION_FAILED, { row });
-  }
-
   const sumsByBox = new Map<string, number>();
   for (const row of rows) sumsByBox.set(row.boxId, (sumsByBox.get(row.boxId) ?? 0) + row.rate);
   for (const [boxId, sum] of sumsByBox) {
     if (sum !== 100) throw new BusinessException(ERROR_MAP.GM.VALIDATION_FAILED, { boxId, sum });
   }
 
-  const collection = db.collection<RandomBoxGradeRate>(COLLECTIONS.MASTER_RANDOM_BOX_GRADE_RATE);
-  const existing = await collection.find({}, { projection: { _id: 0, boxId: 1, grade: 1 } }).toArray();
-  const keySet = new Set(keys);
-  const deleteCandidates = existing.filter(doc => !keySet.has(keyOf(doc)));
+  return withMasterDataTransaction(db, async session => {
+    const collection = db.collection<RandomBoxGradeRate>(COLLECTIONS.MASTER_RANDOM_BOX_GRADE_RATE);
+    const existing = await collection.find({}, { projection: { _id: 0, boxId: 1, grade: 1 }, session }).toArray();
+    const keySet = new Set(keys);
+    const deleteCandidates = existing.filter(doc => !keySet.has(keyOf(doc)));
 
-  await Promise.all(rows.map(row => collection.updateOne({ boxId: row.boxId, grade: row.grade }, { $set: row }, { upsert: true })));
-  if (deleteCandidates.length > 0)
-    await collection.deleteMany({ $or: deleteCandidates.map(({ boxId, grade }) => ({ boxId, grade })) });
-  await bumpMasterDataVersion(db, COLLECTIONS.MASTER_RANDOM_BOX_GRADE_RATE);
+    await upsertMasterDataRows(db, COLLECTIONS.MASTER_RANDOM_BOX_GRADE_RATE, rows, row => ({ boxId: row.boxId, grade: row.grade }), session);
+    if (deleteCandidates.length > 0)
+      await collection.deleteMany({ $or: deleteCandidates.map(({ boxId, grade }) => ({ boxId, grade })) }, { session });
+    await bumpMasterDataVersion(db, COLLECTIONS.MASTER_RANDOM_BOX_GRADE_RATE, session);
 
-  return collection.find({}, { projection: { _id: 0 } }).toArray() as Promise<RandomBoxGradeRate[]>;
+    return collection.find({}, { projection: { _id: 0 }, session }).toArray() as Promise<RandomBoxGradeRate[]>;
+  });
 }
 
 /**
@@ -1035,22 +1056,19 @@ export async function saveRandomBoxCustomPoolsForGm(db: Db, rows: RandomBoxCusto
   if (new Set(keys).size !== keys.length)
     throw new BusinessException(ERROR_MAP.GM.VALIDATION_FAILED, { rows });
 
-  for (const row of rows) {
-    if (!masterDataCache.getRandomBoxCustomDef(row.boxId) || !masterDataCache.getCardTemplate(row.templateId))
-      throw new BusinessException(ERROR_MAP.GM.VALIDATION_FAILED, { row });
-  }
+  return withMasterDataTransaction(db, async session => {
+    const collection = db.collection<RandomBoxCustomPool>(COLLECTIONS.MASTER_RANDOM_BOX_CUSTOM_POOL);
+    const existing = await collection.find({}, { projection: { _id: 0, boxId: 1, templateId: 1 }, session }).toArray();
+    const keySet = new Set(keys);
+    const deleteCandidates = existing.filter(doc => !keySet.has(keyOf(doc)));
 
-  const collection = db.collection<RandomBoxCustomPool>(COLLECTIONS.MASTER_RANDOM_BOX_CUSTOM_POOL);
-  const existing = await collection.find({}, { projection: { _id: 0, boxId: 1, templateId: 1 } }).toArray();
-  const keySet = new Set(keys);
-  const deleteCandidates = existing.filter(doc => !keySet.has(keyOf(doc)));
+    await upsertMasterDataRows(db, COLLECTIONS.MASTER_RANDOM_BOX_CUSTOM_POOL, rows, row => ({ boxId: row.boxId, templateId: row.templateId }), session);
+    if (deleteCandidates.length > 0)
+      await collection.deleteMany({ $or: deleteCandidates.map(({ boxId, templateId }) => ({ boxId, templateId })) }, { session });
+    await bumpMasterDataVersion(db, COLLECTIONS.MASTER_RANDOM_BOX_CUSTOM_POOL, session);
 
-  await Promise.all(rows.map(row => collection.updateOne({ boxId: row.boxId, templateId: row.templateId }, { $set: row }, { upsert: true })));
-  if (deleteCandidates.length > 0)
-    await collection.deleteMany({ $or: deleteCandidates.map(({ boxId, templateId }) => ({ boxId, templateId })) });
-  await bumpMasterDataVersion(db, COLLECTIONS.MASTER_RANDOM_BOX_CUSTOM_POOL);
-
-  return collection.find({}, { projection: { _id: 0 } }).toArray() as Promise<RandomBoxCustomPool[]>;
+    return collection.find({}, { projection: { _id: 0 }, session }).toArray() as Promise<RandomBoxCustomPool[]>;
+  });
 }
 
 /** gm_platform이 조회할 때 컬렉션 하나에서 한 번에 반환할 최대 로그 건수 — 무제한 스캔 방지. */
