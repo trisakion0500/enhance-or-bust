@@ -125,7 +125,7 @@ player_attendance/{instanceId}
   옛 사이클의 최종 상태는 `log_attendance`의 `action:"reset"`에 남는다.
 - 보상 지급(`GET /player/me` 로그인 처리 중 자동 지급, 또는 캐치업 구매)은 player_mailbox로
   발송한다 — SendMail 멱등키(`sourceType: "attendance"|"attendance_event"`, `sourceId:
-  "{playerId}_{defId}_{day}"`)로 중복 지급을 막는다. 캐치업 구매만 player(골드 차감)+
+  "{playerId}_{defId}_{rotationCount}_{day}"`)로 중복 지급을 막는다. 캐치업 구매만 player(골드 차감)+
   player_mailbox(보상)+player_attendance(출석 처리) 3개 컬렉션을 세션 트랜잭션으로 묶는다.
 - 상세는 `23_GAME_DESIGN_ATTENDANCE.md`.
 

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { AddressInfo } from "node:net";
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
+import type { Collection, Db } from "mongodb";
 import { Card } from "../../player/domain/card.js";
 import { Economy } from "../../player/domain/economy.js";
 import { Inventory } from "../../player/domain/inventory.js";
@@ -17,6 +18,7 @@ import { MongoMailboxRepository } from "../../mailbox/infrastructure/mongoMailbo
 import { connectRedis, redisClient } from "../../../infra/redis.js";
 import { createSession } from "../../auth/infrastructure/sessionStore.js";
 import { createServer } from "../../../server.js";
+import { processLoginAttendance } from "../application/attendanceService.js";
 import { EVENT_NEWBIE_DEF_ID, GENERAL_LAUNCH_DEF_ID } from "../seedData.js";
 
 /**
@@ -301,6 +303,156 @@ test("GENERAL 출석부가 종료되면 같은 문서가 in-place로 리셋되�
     assert.ok(resetLog);
     assert.equal(resetLog!.changes.defId, GENERAL_LAUNCH_DEF_ID);
     assert.equal(resetLog!.changes.rotationCount, 1); // 리셋되기 직전 옛 사이클의 rotationCount
+  } finally {
+    await deleteTestPlayer(playerId);
+  }
+});
+
+// ── 회차 경계 ─────────────────────────────────────────────
+
+/** 일반 출석부 인스턴스의 필드를 직접 바꿔 날짜 경과나 중간에 꺼진 상황을 만든다. */
+async function setGeneral(playerId: string, fields: Partial<AttendanceInstanceDoc>) {
+  await attendanceCollection().updateOne({ playerId, defId: GENERAL_LAUNCH_DEF_ID }, { $set: fields });
+}
+
+async function getGeneral(playerId: string) {
+  return (await attendanceCollection().findOne({ playerId, defId: GENERAL_LAUNCH_DEF_ID }))!;
+}
+
+/** 일반 출석부 우편 중 제목이 `{회차}회차 {일차}일차`인 것의 개수. */
+async function countGeneralMails(playerId: string, rotation: number, day: number) {
+  return mongoClient
+    .db(process.env.MONGO_APP_DATABASE)
+    .collection(COLLECTIONS.MAILBOX)
+    .countDocuments({ playerId, sourceType: "attendance", title: { $regex: `${rotation}회차 ${day}일차 ` } });
+}
+
+const yesterday = () => addDaysToDateString(todayDateString(), -1);
+const generalGrants = (body: { attendanceNotice: { granted: Array<{ defId: string; day: number }> } }) =>
+  body.attendanceNotice.granted.filter(g => g.defId === GENERAL_LAUNCH_DEF_ID).map(g => g.day);
+
+test("1회차 우편이 남아 있어도 2회차 같은 일차 보상 우편이 새로 들어간다", async () => {
+  const { playerId, cookie } = await createTestPlayer();
+  try {
+    await getPlayerMe(cookie);
+    assert.equal(await countGeneralMails(playerId, 1, 1), 1);
+
+    await setGeneral(playerId, { endDate: yesterday() });
+    const { body } = await getPlayerMe(cookie);
+    assert.deepEqual(generalGrants(body), [1]);
+    assert.equal(await countGeneralMails(playerId, 1, 1), 1);
+    assert.equal(await countGeneralMails(playerId, 2, 1), 1);
+  } finally {
+    await deleteTestPlayer(playerId);
+  }
+});
+
+test("1회차에 산 일차도 2회차에 캐치업 구매가 되고, 골드는 한 번만 빠진다", async () => {
+  const { playerId, cookie } = await createTestPlayer();
+  try {
+    await loginAndCreateCatchupGap(cookie, playerId, 3);
+    assert.equal((await postCatchup(GENERAL_LAUNCH_DEF_ID, 2, cookie)).res.status, 200);
+    await setGeneral(playerId, { endDate: yesterday() });
+    await getPlayerMe(cookie); // 2회차 시작
+    await setGeneral(playerId, { startDate: addDaysToDateString(todayDateString(), -3) });
+
+    const results = await Promise.all([1, 2, 3].map(() => postCatchup(GENERAL_LAUNCH_DEF_ID, 2, cookie)));
+    assert.deepEqual(results.map(({ res }) => res.status).sort(), [200, 409, 409]);
+    assert.equal((await playerRepository.findById(playerId))!.economy.gold, 10000 - 200 - 200); // 회차마다 200씩
+    assert.equal(await countGeneralMails(playerId, 2, 2), 1);
+
+    // 감사 로그의 sourceId는 실제 우편의 것과 같아야 한다.
+    const mail = await mongoClient.db(process.env.MONGO_APP_DATABASE).collection(COLLECTIONS.MAILBOX).findOne({ playerId, title: { $regex: "2회차 2일차 " } });
+    const log = await mongoLogClient.db(config.mongoAppDatabaseLog).collection(COLLECTIONS.LOG_MAILBOX).findOne({ targetPlayerId: playerId, action: "send", "changes.title": mail!.title });
+    assert.equal(log!.changes.sourceId, mail!.sourceId);
+  } finally {
+    await deleteTestPlayer(playerId);
+  }
+});
+
+test("우편 발송 뒤 출석 처리 전에 꺼졌어도 같은 회차의 우편은 1통이고, 재시도는 출석만 채운다", async () => {
+  const { playerId, cookie } = await createTestPlayer();
+  try {
+    await getPlayerMe(cookie);
+
+    // 같은 날 다시 접속: 우편은 이미 있으니 출석만 채우고, 새로 지급됐다고 알리지 않는다.
+    await setGeneral(playerId, { attendedDays: [] });
+    const { body } = await getPlayerMe(cookie);
+    assert.deepEqual((await getGeneral(playerId)).attendedDays, [1]);
+    assert.deepEqual(generalGrants(body), []);
+
+    // 날짜가 지나 캐치업으로 사려는 경우: 거부되고 골드도 그대로다.
+    await setGeneral(playerId, { attendedDays: [], startDate: yesterday() });
+    const catchup = await postCatchup(GENERAL_LAUNCH_DEF_ID, 1, cookie);
+    assert.equal(catchup.body.result, 12002);
+    assert.equal((await playerRepository.findById(playerId))!.economy.gold, 10000);
+    assert.equal(await countGeneralMails(playerId, 1, 1), 1);
+  } finally {
+    await deleteTestPlayer(playerId);
+  }
+});
+
+/** 출석 인스턴스의 첫 `updateOne` 직전에 `interrupt`를 끝까지 실행하는 Db — 늦게 도착한 쓰기를 정해진 순서로 재현한다. */
+function interruptFirstUpdate(db: Db, interrupt: () => Promise<unknown>): Db {
+  let interrupted = false;
+  const collection = (name: string) => {
+    const target = db.collection(name);
+    if (name !== COLLECTIONS.ATTENDANCE_INSTANCES) return target;
+    return new Proxy(target, {
+      get(_, key) {
+        const value = Reflect.get(target, key, target);
+        if (key !== "updateOne") return typeof value === "function" ? value.bind(target) : value;
+        return async (...args: Parameters<Collection["updateOne"]>) => {
+          if (!interrupted) {
+            interrupted = true;
+            await interrupt();
+          }
+          return target.updateOne(...args);
+        };
+      },
+    });
+  };
+  return Object.create(db, { collection: { value: collection } }) as Db;
+}
+
+for (const { name, attendedDays } of [
+  { name: "완료 처리", attendedDays: [5] },
+  { name: "출석 일차 추가", attendedDays: [] },
+]) {
+  test(`옛 회차를 읽어 둔 ${name}가 늦게 실행돼도 새 회차는 그대로다`, async () => {
+    const { playerId, cookie } = await createTestPlayer();
+    try {
+      await getPlayerMe(cookie);
+      // 1회차 5일차에 회차가 끝난 상태. attendedDays에 5가 없으면 늦은 요청의 첫 쓰기가 출석 일차 추가가 된다.
+      await setGeneral(playerId, { startDate: addDaysToDateString(todayDateString(), -4), endDate: yesterday(), attendedDays });
+
+      const db = mongoClient.db(process.env.MONGO_APP_DATABASE);
+      const { createdAt } = (await db.collection<{ _id: string; createdAt: Date }>(COLLECTIONS.PLAYERS).findOne({ _id: playerId }))!;
+      const slowDb = interruptFirstUpdate(db, () => getPlayerMe(cookie)); // 빠른 요청이 먼저 2회차를 시작한다
+      await processLoginAttendance(playerId, createdAt, new Date(), slowDb, new MongoMailboxRepository(db));
+
+      const { status, rotationCount, attendedDays: days } = await getGeneral(playerId);
+      assert.deepEqual({ status, rotationCount, days }, { status: "ACTIVE", rotationCount: 2, days: [1] });
+      assert.equal(await countGeneralMails(playerId, 2, 1), 1);
+    } finally {
+      await deleteTestPlayer(playerId);
+    }
+  });
+}
+
+test("회차가 바뀌는 순간 요청이 겹쳐도 회차는 1만 오르고 1일차 보상은 1통이다", async () => {
+  const { playerId, cookie } = await createTestPlayer();
+  try {
+    await getPlayerMe(cookie);
+    for (let rotation = 2; rotation <= 6; rotation++) {
+      await setGeneral(playerId, { endDate: yesterday() });
+      const responses = await Promise.all(Array.from({ length: 10 }, () => getPlayerMe(cookie)));
+
+      const general = await getGeneral(playerId);
+      assert.deepEqual([general.status, general.rotationCount, general.attendedDays], ["ACTIVE", rotation, [1]]);
+      assert.equal(await countGeneralMails(playerId, rotation, 1), 1);
+      assert.equal(responses.filter(({ body }) => generalGrants(body).length > 0).length, 1); // 지급 안내도 한 번만
+    }
   } finally {
     await deleteTestPlayer(playerId);
   }

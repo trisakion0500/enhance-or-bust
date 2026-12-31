@@ -88,7 +88,7 @@
 | 12999 | 500 | 서버 오류(이번 구매 회차의 캐치업 가격이 등록돼 있지 않은 경우 포함) |
 
 **멱등/이중 지급 방지**: 자동 지급과 캐치업 구매가 같은 우편 `sourceId`
-(`{playerId}_{defId}_{day}`)를 써서 `player_mailbox`의 `(sourceType, sourceId)` 유니크 인덱스
+(`{playerId}_{defId}_{rotationCount}_{day}`)를 써서 `player_mailbox`의 `(sourceType, sourceId)` 유니크 인덱스
 하나로 이중 지급을 막는다. 자동 지급이 이미 나간 날짜를 구매하려 하면 우편 삽입이 멱등
 스킵되며 12002로 거부되고, 그 순간 차감한 골드도 트랜잭션 abort로 함께 롤백된다.
 
